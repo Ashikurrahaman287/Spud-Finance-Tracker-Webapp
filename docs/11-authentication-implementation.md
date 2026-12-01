@@ -58,6 +58,8 @@ The registration page calls `signUp()` and then verifies the emailed code with `
 
 Remove `{{ .ConfirmationURL }}`, `{{ .TokenHash }}`, and any sign-in/confirmation link button from this **Confirm signup** template. Save the template, then submit a fresh sign-up or resend its confirmation code. No Vercel redeploy is needed for an email-template-only change. The confirmation link template is separate from the **Magic Link** template; changing Magic Link alone does not fix signup confirmation emails.
 
+If OTP verification succeeds but profile setup fails, verify that migration `20261201001100_email_signup_profiles.sql` is applied to that same Supabase project. The email account is already confirmed; do not sign up repeatedly or keep reusing the consumed OTP. After the migration and app code are deployed, the user can sign in with the same email/password and retry profile initialization before continuing to onboarding.
+
 ## Security Notes
 
 - Login, sign-up, reset, and callback display generic messages and do not disclose account existence or identity details.

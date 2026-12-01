@@ -53,6 +53,7 @@ export function AuthForm({ mode, initialNotice, resetAllowed = true }: AuthFormP
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [verificationPending, setVerificationPending] = useState(false);
+  const [profileSetupPending, setProfileSetupPending] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -115,12 +116,15 @@ export function AuthForm({ mode, initialNotice, resetAllowed = true }: AuthFormP
           return;
         }
 
+        setProfileSetupPending(true);
         const { error: profileError } = await supabase.rpc("ensure_authenticated_profile");
         if (profileError) {
-          setErrorMessage("Your email is verified, but account setup could not finish. Please sign in or contact support.");
+          setVerificationPending(false);
+          setErrorMessage("Your email is verified. Account setup is temporarily unavailable; try again shortly, or sign in after setup is restored.");
           return;
         }
 
+        setProfileSetupPending(false);
         router.replace("/onboarding");
         router.refresh();
         return;
@@ -164,7 +168,23 @@ export function AuthForm({ mode, initialNotice, resetAllowed = true }: AuthFormP
           setErrorMessage("Email or password is incorrect, or the email has not been confirmed.");
           return;
         }
-        router.replace("/dashboard");
+
+        const { error: profileError } = await supabase.rpc("ensure_authenticated_profile");
+        if (profileError) {
+          setErrorMessage("Your sign-in succeeded, but account setup is temporarily unavailable. Please try again later.");
+          return;
+        }
+
+        const { data: profile, error: profileReadError } = await supabase
+          .from("profiles")
+          .select("onboarding_status")
+          .maybeSingle();
+        if (profileReadError) {
+          setErrorMessage("Your sign-in succeeded, but workspace setup could not be loaded. Please try again later.");
+          return;
+        }
+
+        router.replace(profile?.onboarding_status === "completed" ? "/dashboard" : "/onboarding");
         router.refresh();
         return;
       }
@@ -238,12 +258,18 @@ export function AuthForm({ mode, initialNotice, resetAllowed = true }: AuthFormP
       <section className="auth-panel" aria-labelledby="auth-title">
         <p className="auth-eyebrow">{mode === "signup" ? "Get started" : "Account access"}</p>
         <h1 id="auth-title">
-          {mode === "signup" && verificationPending ? "Check your email" : heading.title}
+          {mode === "signup" && profileSetupPending
+            ? "Finish setting up"
+            : mode === "signup" && verificationPending
+              ? "Check your email"
+              : heading.title}
         </h1>
         <p className="auth-description">
-          {mode === "signup" && verificationPending
-            ? `Enter the one-time verification code sent to ${email}.`
-            : heading.description}
+          {mode === "signup" && profileSetupPending
+            ? "Your email is verified. Complete profile setup to continue."
+            : mode === "signup" && verificationPending
+              ? `Enter the one-time verification code sent to ${email}.`
+              : heading.description}
         </p>
 
         {notice && !isRecoveryBlocked && (
@@ -251,7 +277,39 @@ export function AuthForm({ mode, initialNotice, resetAllowed = true }: AuthFormP
         )}
         {errorMessage && <p className="auth-message auth-message--error" role="alert">{errorMessage}</p>}
 
-        {mode === "forgot-password" ? (
+        {mode === "signup" && profileSetupPending ? (
+          <div className="auth-form">
+            <p className="auth-message auth-message--notice" role="status">
+              Your email is confirmed. Your account session is active, but the profile setup step did not finish. You can retry without requesting another code.
+            </p>
+            <button
+              className="auth-submit"
+              disabled={pending}
+              onClick={async () => {
+                setErrorMessage("");
+                setPending(true);
+                try {
+                  const supabase = createSupabaseBrowserClient();
+                  const { error } = await supabase.rpc("ensure_authenticated_profile");
+                  if (error) {
+                    setErrorMessage("Account setup is still unavailable. Please try again later.");
+                    return;
+                  }
+                  setProfileSetupPending(false);
+                  router.replace("/onboarding");
+                  router.refresh();
+                } catch {
+                  setErrorMessage("Authentication is not configured or could not be reached. Try again later.");
+                } finally {
+                  setPending(false);
+                }
+              }}
+              type="button"
+            >
+              {pending ? "Please wait..." : "Retry account setup"}
+            </button>
+          </div>
+        ) : mode === "forgot-password" ? (
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <label className="auth-field" htmlFor="email">
               <span>Email address</span>
