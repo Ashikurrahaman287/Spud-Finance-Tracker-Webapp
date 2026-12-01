@@ -1,4 +1,4 @@
-import { apiError, success } from "@/lib/api/response";
+import { apiError, requestId, success } from "@/lib/api/response";
 import { getAuthenticatedUserId } from "@/lib/api/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -68,6 +68,66 @@ export async function POST(request: Request) {
   if (Number.isNaN(date.getTime())) return apiError(request, "VALIDATION_ERROR", "Invalid transaction date", 400);
 
   const supabase = await createSupabaseServerClient();
+  const { data: membership, error: membershipError } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", v.workspace_id)
+    .eq("user_id", userId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (membershipError) {
+    console.error("[transactions] workspace membership lookup failed", {
+      request_id: requestId(request),
+      code: membershipError.code,
+    });
+    return apiError(request, "INTERNAL_ERROR", "Workspace access could not be verified", 500);
+  }
+  if (!membership || !["owner", "editor"].includes(membership.role)) {
+    return apiError(request, "FORBIDDEN", "You need editor access to this workspace to add transactions", 403);
+  }
+
+  const { data: account, error: accountError } = await supabase
+    .from("financial_accounts")
+    .select("is_active,currency_code,opening_at")
+    .eq("id", v.account_id)
+    .eq("workspace_id", v.workspace_id)
+    .maybeSingle();
+  if (accountError) {
+    console.error("[transactions] account lookup failed", {
+      request_id: requestId(request),
+      code: accountError.code,
+    });
+    return apiError(request, "INTERNAL_ERROR", "The selected account could not be verified", 500);
+  }
+  if (!account || !account.is_active) {
+    return apiError(request, "VALIDATION_ERROR", "The selected account is not active in this workspace", 400);
+  }
+  if (account.currency_code !== v.currency_code) {
+    return apiError(request, "VALIDATION_ERROR", "The transaction currency must match the selected account currency", 400);
+  }
+  if (date < new Date(account.opening_at)) {
+    return apiError(request, "VALIDATION_ERROR", "Choose a transaction date on or after this account's opening date", 400);
+  }
+
+  if (typeof v.category_id === "string") {
+    const { data: category, error: categoryError } = await supabase
+      .from("categories")
+      .select("category_type,is_active")
+      .eq("id", v.category_id)
+      .eq("workspace_id", v.workspace_id)
+      .maybeSingle();
+    if (categoryError) {
+      console.error("[transactions] category lookup failed", {
+        request_id: requestId(request),
+        code: categoryError.code,
+      });
+      return apiError(request, "INTERNAL_ERROR", "The selected category could not be verified", 500);
+    }
+    if (!category || !category.is_active || category.category_type !== v.transaction_type) {
+      return apiError(request, "VALIDATION_ERROR", "Choose an active category for this transaction type, or select no category", 400);
+    }
+  }
+
   const splits = typeof v.category_id === "string"
     ? [{ category_id: v.category_id, amount_minor: v.amount_minor, description: typeof v.description === "string" ? v.description : "", split_order: 1 }]
     : [];
@@ -85,6 +145,12 @@ export async function POST(request: Request) {
     p_payment_method_id: null,
   });
   if (error) {
+    const id = requestId(request);
+    console.error("[transactions] post_income_expense failed", {
+      request_id: id,
+      code: error.code,
+      message: error.message.slice(0, 300),
+    });
     if (error.message.includes("Transaction date precedes account opening date")) {
       return apiError(request, "VALIDATION_ERROR", "Choose a transaction date on or after this account's opening date", 400);
     }
@@ -97,7 +163,16 @@ export async function POST(request: Request) {
     if (error.message.includes("Workspace editor permission required")) {
       return apiError(request, "FORBIDDEN", "You need editor access to this workspace to add transactions", 403);
     }
-    return apiError(request, "CONFLICT", "Transaction could not be posted. Check that the selected account is active and try again", 409);
+    if (error.code === "P0002") {
+      return apiError(request, "CONFLICT", "The transaction was rejected because required workspace or account setup is missing", 409);
+    }
+    if (error.code === "42501") {
+      return apiError(request, "FORBIDDEN", "Your workspace does not allow you to add this transaction", 403);
+    }
+    if (error.code === "22003" || error.code === "22023") {
+      return apiError(request, "VALIDATION_ERROR", "The amount, currency precision, or transaction details are not valid", 400);
+    }
+    return apiError(request, "CONFLICT", `Transaction could not be posted. Reference: ${id}`, 409);
   }
   return success(request, { id: data }, 201);
 }
