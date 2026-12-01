@@ -178,6 +178,11 @@ BEGIN
     RAISE EXCEPTION 'Unexpected anonymous, authenticated read, or direct ledger privileges';
   END IF;
 
+  IF has_function_privilege('anon', 'public.ensure_authenticated_profile()', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.ensure_authenticated_profile()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Verified profile initialization must only be executable by authenticated users';
+  END IF;
+
   SELECT count(*) INTO v_rows
   FROM pg_class AS c
   JOIN pg_namespace AS n ON n.oid = c.relnamespace

@@ -16,14 +16,14 @@
 
 | Route | Behavior |
 | --- | --- |
-| `/register` | Not implemented; account creation is Telegram-only and is reserved for the bot provisioning workflow. |
-| `/login` | Email/password sign-in with generic credential/verification errors, a verification resend action, and a fixed redirect to `/dashboard`. No request-controlled redirect target is accepted. |
-| `/auth/callback` | Exchanges the PKCE code, verifies claims, retrieves the user, idempotently upserts the user's own profile through RLS, and permits only `/dashboard` or `/reset-password` as a destination. Error details and codes are not rendered or logged. |
-| `/forgot-password` | Requests an email recovery link with an internal callback target and generic account-existence-safe confirmation. |
+| `/register` | Supabase email/password sign-up. Email confirmation uses a one-time email code verified with `verifyOtp`; the verified user profile is created through self-scoped RLS, then the user proceeds to workspace onboarding. |
+| `/login` | Supabase email/password sign-in with generic credential/verification errors and a fixed redirect to `/dashboard`. No request-controlled redirect target is accepted. |
+| `/auth/callback` | Exchanges the PKCE code, verifies claims, retrieves the user, idempotently upserts the user's own profile through RLS, and allows only `/dashboard`, `/onboarding`, or `/reset-password` as a destination. Error details and codes are not rendered or logged. |
+| `/forgot-password` | Requests a Supabase email recovery link with an internal callback target and generic account-existence-safe confirmation. |
 | `/reset-password` | Request-rendered route; requires a verified session before showing the password update form. Successful reset signs out and returns to login. |
 | `/dashboard`, `/accounts`, `/transactions`, `/settings` | Protected placeholder pages only; no finance data/features. |
 
-Password validation requires at least 12 characters with lowercase, uppercase, digit, and symbol. Email verification and recovery links require the Auth redirect allow-list to include the local callback URL. The `auth.users` UUID is the profile ID; profile creation is application-managed because no database trigger exists. A default workspace is not created here.
+Password validation requires at least 12 characters with lowercase, uppercase, digit, and symbol. The Supabase Confirm signup email template must render `{{ .Token }}` so users receive the OTP accepted by the registration screen. Email recovery links require the Auth redirect allow-list to include the callback URL. The `auth.users` UUID is the profile ID; profile creation is application-managed because no database trigger exists. Workspace/account setup happens in the protected onboarding flow after verification.
 
 ## Session and Cookie Handling
 
@@ -43,31 +43,31 @@ Copy `apps/web/.env.example` to ignored `apps/web/.env.local` after creating the
 - `APP_URL`: canonical local/deployed app URL for operational documentation; browser redirect construction uses the current same-origin and Supabase's allow-list.
 - `SUPABASE_SECRET_KEY`: placeholder only; not read by this implementation. If a reviewed future server operation needs it, keep it server-only and never name it `NEXT_PUBLIC_*`.
 
-The local `supabase/config.toml` enables email confirmation, configures a 12-character mixed-complexity password policy and 60-second resend interval, and allows `http://localhost:3000/auth/callback`. The hosted project needs equivalent Auth provider, confirmation, password, and redirect settings configured manually in its Dashboard. The project is not currently linked. Configure a production-grade SMTP sender before public release; no vendor or paid service has been selected.
+The local `supabase/config.toml` enables email sign-ups and confirmation, configures a 12-character mixed-complexity password policy, a six-digit OTP, and a 60-second resend interval, and allows `http://localhost:3000/auth/callback`. The hosted project needs equivalent Auth provider, confirmation, OTP email template, password, SMTP, and redirect settings configured manually in its Dashboard. The project is not currently linked. Configure a production-grade SMTP sender before public release; no vendor or paid service has been selected.
 
 ## Security Notes
 
-- Login, reset, and callback display generic messages and do not disclose account or Telegram identity details.
-- Profile upsert is scoped by `id = auth.uid()` RLS and only writes allowed personal fields. Callback uses metadata only for the user who owns the verified session and preserves an existing name when metadata is absent.
+- Login, sign-up, reset, and callback display generic messages and do not disclose account existence or identity details.
+- `ensure_authenticated_profile()` is an authenticated-only, security-definer RPC that requires the caller's verified Supabase email and inserts only that caller's profile. It cannot accept another user's ID. Callback uses metadata only for the user who owns the verified session and preserves an existing name when metadata is absent.
 - Password recovery tokens are handled by Supabase Auth and are not written to app tables or logs.
 - Client user IDs, form IDs, URL IDs, and editable JWT metadata are not used as identity.
-- Database RLS remains authoritative for workspace data. This task does not introduce service-role bypasses or workspace creation after registration.
-- Telegram linking remains a future signed-in workflow using immutable Telegram numeric IDs; username/password login is not added.
+- Database RLS remains authoritative for profile and workspace data. Public sign-up creates only the authenticated user's own profile; workspace initialization remains behind the existing onboarding RPC.
+- Telegram linking remains an optional signed-in workflow using immutable Telegram numeric IDs; Telegram usernames are not authentication factors.
 
 ## Verification and Known Limitations
 
 Verified locally:
 
 - `pnpm lint`, `pnpm typecheck`, and `pnpm build` pass with `@supabase/ssr` installed.
-- Protected and recovery routes compile as dynamic/server-rendered routes; public registration remains static UI until submission.
+- The public registration route renders, while protected routes remain server-verified and dynamic.
 - Server/client configuration fails closed when project URL/key are missing; no `.env.local` or real credentials are present.
 - With no Supabase environment variables, `/register`, `/login`, `/forgot-password`, and `/reset-password` return HTTP 200, and an unauthenticated `/dashboard` request redirects to `/login`.
-- Browser smoke checks with synthetic input reject malformed email, weak passwords, and mismatched confirmation before any Supabase request.
+- Browser-side validation rejects malformed email, weak passwords, mismatched confirmation, and malformed OTP before Supabase requests.
 
-Not verified due to missing hosted project and credentials:
+Not verified against hosted Auth:
 
 - Registration, email delivery, email confirmation, login/session persistence, recovery email delivery, and password reset against Supabase Auth.
 - Provider rate limits, email templates, and actual redirect allow-list behavior.
 - Cross-user isolation is covered by the Task 05 SQL RLS tests, not by live hosted Auth sessions.
 
-Before enabling registration for users, create/link the development project, set the two public local variables, apply reviewed migrations to that intended development project, configure email confirmation and callback URLs, and exercise the real email flow. Do not copy production credentials into local development.
+Before enabling registration for public users, configure hosted email sign-up/confirmation, a `{{ .Token }}` Confirm signup template, production SMTP, password policy, and exact callback allow-list. Apply reviewed migrations to the intended project and test the full email OTP, profile, onboarding, sign-in, and recovery flow. Do not copy production credentials into local development.

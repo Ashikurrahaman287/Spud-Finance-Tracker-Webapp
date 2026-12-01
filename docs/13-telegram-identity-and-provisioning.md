@@ -2,7 +2,7 @@
 
 ## Account Creation Boundary
 
-All accounts remain Telegram-only. There is no public web, email, Google, or arbitrary bot username account creation channel.
+Users may create accounts through the website with Supabase email/password sign-up and email OTP verification. Telegram identity remains a separate, optional association that users link from an authenticated web session. Telegram usernames are never authentication factors.
 
 The immutable external identity is the positive `telegram_user_id` `BIGINT`. `telegram_username`, first name, and last name are mutable display metadata. A Telegram identity is unique across the `telegram_accounts` table and active association is enforced in provisioning and pairing operations.
 
@@ -27,7 +27,7 @@ No browser or public API may submit arbitrary Telegram ID ownership. Pairing can
 
 ## Credentials and Recovery
 
-Supabase Auth owns passwords and sessions. Passwords are not derived from Telegram IDs or usernames, and no plaintext or hashed password is stored by application tables. Telegram-issued users receive randomly generated Auth credentials outside this repository's public web flow. Website login remains through the official Supabase email/password client only once a credential is intentionally provisioned; recovery can be issued through the Telegram-controlled bot recovery update and a short-lived Supabase recovery link.
+Supabase Auth owns passwords and sessions. Passwords are not derived from Telegram IDs or usernames, and no plaintext or hashed password is stored by application tables. Website sign-up verifies email using a Supabase OTP, then creates the user's own profile through RLS and sends them to workspace onboarding. The profile does not automatically gain a Telegram association; account linking remains an explicit one-time code flow. Password recovery uses Supabase email recovery.
 
 ## Bot-to-Backend Security
 
@@ -41,5 +41,5 @@ The future Next.js bot API must authenticate server-to-server using the internal
 
 - Generate and rotate the internal bot API secret outside Git.
 - Implement the bot HTTP caller and timestamp/signature replay rules.
-- Implement Supabase Auth administrative credential issuance in a trusted server environment.
-- Configure a separate bot service URL and hosted development callback URLs.
+- Configure production email OTP templates, SMTP, and hosted callback URLs.
+- Test account creation, email confirmation, workspace onboarding, sign-in, and Telegram linking end to end.

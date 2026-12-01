@@ -37,20 +37,26 @@ export async function GET(request: NextRequest) {
     return localRedirect(request, "/login?status=link-invalid");
   }
 
-  const metadataName = userData.user.user_metadata?.full_name;
-  const profile: { id: string; full_name?: string } = { id: userData.user.id };
-  if (typeof metadataName === "string" && metadataName.trim()) {
-    profile.full_name = metadataName.trim().slice(0, 120);
-  }
-  const { error: profileError } = await supabase.from("profiles").upsert(
-    profile,
-    { onConflict: "id", ignoreDuplicates: true },
-  );
+  const { error: profileError } = await supabase.rpc("ensure_authenticated_profile");
   if (profileError) {
     return localRedirect(request, "/login?status=profile-unavailable");
   }
+  const metadataName = userData.user.user_metadata?.full_name;
+  if (typeof metadataName === "string" && metadataName.trim()) {
+    const { error: nameError } = await supabase
+      .from("profiles")
+      .update({ full_name: metadataName.trim().slice(0, 120) })
+      .eq("id", userData.user.id);
+    if (nameError) {
+      return localRedirect(request, "/login?status=profile-unavailable");
+    }
+  }
 
   const requestedPath = url.searchParams.get("next");
-  const destination = requestedPath === "/reset-password" ? "/reset-password" : "/dashboard";
+  const destination = requestedPath === "/reset-password"
+    ? "/reset-password"
+    : requestedPath === "/onboarding"
+      ? "/onboarding"
+      : "/dashboard";
   return localRedirect(request, destination);
 }

@@ -34,6 +34,7 @@ export default function Home() {
           <Link href="#features">Features</Link>
           <Link href="#how-it-works">How it works</Link>
           <Link className="marketing-nav-login" href="/login">Sign in</Link>
+          <Link className="marketing-nav-signup" href="/register">Create account</Link>
         </nav>
       </header>
 

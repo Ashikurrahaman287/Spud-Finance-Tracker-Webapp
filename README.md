@@ -4,6 +4,8 @@ Finance Tracker is a pnpm monorepo containing a Next.js web application, a Pytho
 
 > **Before public financial use:** local web and bot checks do not verify your hosted Supabase project or Vercel secrets. Telegram pairing and finance commands require migration `20261201001000` plus matching server-only Vercel variables and hosted end-to-end testing. See the [development and deployment guide](docs/30-development-and-deployment-guide.md) and [production launch checklist](docs/31-production-launch-checklist.md).
 
+Website account registration is available at `/register` with Supabase email/password and email OTP verification. It requires migration `20261201001100` and a configured Supabase confirmation email template and SMTP provider; hosted signup has not yet been verified.
+
 ## Quick start (Windows PowerShell)
 
 Prerequisites: Git, Node.js 24.x, pnpm 12.x, and optionally Docker Desktop plus Python 3.12+ and `uv` for bot development.

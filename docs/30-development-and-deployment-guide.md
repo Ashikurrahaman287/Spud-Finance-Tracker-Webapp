@@ -4,7 +4,7 @@ This guide covers a clean Windows development setup, local Supabase, Vercel fron
 
 For the numbered go/no-go release process starting from Supabase login, follow the [production launch checklist](./31-production-launch-checklist.md).
 
-> **Launch status: NOT independently verified for production financial use.** The bot API supports signed pairing, income/expense writes, and summaries after migration `20261201001000` is applied and matching server-only Vercel secrets are configured. This workspace has not verified these flows against your hosted project. Public web registration, true debt/loan balances, bot transfers, restore, monitoring, and production end-to-end checks remain outstanding.
+> **Launch status: NOT independently verified for production financial use.** Website email/password registration with email OTP verification is implemented locally but has not been tested against hosted Auth. The bot API supports signed pairing, income/expense writes, and summaries after migration `20261201001000` is applied and matching server-only Vercel secrets are configured. True debt/loan balances, bot transfers, restore, monitoring, and production end-to-end checks remain outstanding.
 
 ## 1. What runs where
 
@@ -92,10 +92,10 @@ Open `http://localhost:3000`. Stop the foreground process with `Ctrl+C`.
 1. Create a Supabase **development** project, or use the optional local Supabase workflow below.
 2. In Supabase Authentication settings, set the local Site URL to `http://localhost:3000`.
 3. Add `http://localhost:3000/auth/callback` to the allowed redirect URLs. Keep the production domain out of the development project unless it is intentionally being tested there.
-4. Configure email confirmation and password recovery as required by the app. For local Supabase, confirmation emails are captured by the local mail viewer rather than delivered.
+4. Enable email/password sign-up and email confirmation. Configure the **Confirm signup** template to include `{{ .Token }}`; `/register` expects that emailed one-time code. For local Supabase, confirmation emails are captured by the local mail viewer rather than delivered.
 5. Apply reviewed migrations only after confirming the target project and migration history. Hosted authentication and the complete user lifecycle have not yet been verified in this repository.
 
-There is no website self-service registration route; do not promise web-based account creation. The planned Telegram provisioning and account-linking workflow is not complete.
+Website registration is available at `/register`. It requires migration `20261201001100_email_signup_profiles.sql`, Supabase email sign-ups and confirmation to be enabled, a Confirm signup template that sends `{{ .Token }}`, a production SMTP sender, and the correct callback allow-list. Users verify email, complete workspace onboarding, then may optionally pair Telegram from Settings. Hosted Auth setup and end-to-end flows have not been verified here.
 
 ### Optional local Supabase stack
 
@@ -213,7 +213,7 @@ For a frontend-only failure, use Vercel's deployment list to promote the last kn
 No hosted project is currently linked. Do not proceed to production until the development workflow and release gates are complete.
 
 1. Create a dedicated Supabase **development** project. Keep its project ref, database password, and access token in a secure password manager.
-2. Review every pending file in `supabase/migrations/` in order. There are ten numbered migrations in the current repository. Check compatibility with the actual hosted PostgreSQL version and inspect the remote schema/history before applying anything.
+2. Review every pending file in `supabase/migrations/` in order. There are eleven numbered migrations in the current repository. Check compatibility with the actual hosted PostgreSQL version and inspect the remote schema/history before applying anything.
 3. Authenticate the CLI interactively:
 
    ```powershell

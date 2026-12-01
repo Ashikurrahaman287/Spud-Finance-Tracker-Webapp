@@ -19,7 +19,7 @@ This is the ordered operator checklist for moving Finance Tracker toward product
 - [ ] Keep Telegram out of scope for public financial use until its hosted security and workflows are verified.
 - [ ] Decide which account onboarding flow the public web app will use.
 
-**Current blocker:** the website has login and recovery pages but no public registration page. Telegram-based provisioning/linking is unfinished. New public users therefore do not have a supported, tested account-creation path. Do not work around this by enabling arbitrary database inserts or sharing an admin/service key.
+**Current blocker:** website email/password sign-up with email OTP is implemented, but has not been verified against the hosted Supabase project. Configure the confirmation email template, production SMTP, redirect allow-list, and account onboarding, then test the full flow before inviting the public. Telegram pairing remains optional and does not create website accounts.
 
 ### 2. Check local workspace and tests
 
@@ -79,7 +79,7 @@ pnpm exec supabase migration list --remote
 
 Before any push, independently confirm in the Supabase Dashboard that the linked project ref is the development project. Review its current schema and migration history. Do not assume it is empty.
 
-The repository currently has ten numbered migrations under `supabase/migrations/`, from `20261201000100` through `20261201001000`. Review all of them and check the remote PostgreSQL version before applying.
+The repository currently has eleven numbered migrations under `supabase/migrations/`, from `20261201000100` through `20261201001100`. Review all of them and check the remote PostgreSQL version before applying.
 
 Preview the pending migration operation:
 
@@ -135,18 +135,18 @@ pnpm dev
 - [ ] Two test users cannot access each other's profile, workspace, accounts, or transactions.
 - [ ] Financial writes use the authorized RPCs and preserve ledger integrity/idempotency.
 
-**Stop if you cannot create a test user through an approved flow.** There is no supported public web registration flow today. Do not manually weaken RLS, expose a service key, or invent an unreviewed SQL user-creation path.
+**Stop if you cannot create and verify a test user through `/register`.** Do not manually weaken RLS, expose a service key, or invent an unreviewed SQL user-creation path.
 
 ## Phase C — Close product and security blockers
 
 ### 6. Implement and test public onboarding
 
-Before inviting public users, implement one approved onboarding flow end to end. It must create/authorize users through a deliberate trusted process, establish profile/workspace state, respect Telegram-only identity decisions if those remain the product policy, and never permit browser clients to provision arbitrary users.
+Before inviting public users, verify the implemented email/OTP onboarding flow end to end. It requires migration `20261201001100_email_signup_profiles.sql`; it must create users through Supabase Auth, establish only the verified authenticated user's profile/workspace state, and never permit browser clients to provision arbitrary users.
 
 - [ ] Product owner approves the intended account-creation and identity policy.
 - [ ] The implementation uses least privilege and preserves RLS.
 - [ ] Test confirmation, duplicate/idempotent requests, rejected/expired links, and abuse/rate-limit behavior.
-- [ ] Test the complete first-user path from invitation/account creation through login and a private workspace.
+- [ ] Test the complete first-user path from `/register` through email OTP, sign-in, and a private workspace.
 
 If onboarding is not complete, public financial service launch remains **NO-GO**.
 
@@ -298,9 +298,9 @@ If any prerequisite is unresolved:
 As of this checklist:
 
 1. No hosted development/production Supabase project has been verified in this workspace.
-2. Public website registration is absent; only existing provisioned accounts can generate a pairing code.
+2. Website registration exists but hosted email OTP, production email delivery, and new-user onboarding have not been verified.
 3. Bot commands require migration `20261201001000`, matching production secrets, and end-to-end testing against the deployed project.
 4. Admin RBAC is not implemented.
-5. Hosted Auth, public onboarding, restore, monitoring, and end-to-end production checks remain unverified.
+5. Hosted Auth, registration, restore, monitoring, and end-to-end production checks remain unverified.
 
 Therefore current status is **NO-GO for public financial use**. A Supabase login is progress, not evidence that these launch requirements are satisfied.

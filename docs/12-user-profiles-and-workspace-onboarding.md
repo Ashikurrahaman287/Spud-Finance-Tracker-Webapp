@@ -4,7 +4,7 @@
 
 The Supabase Auth UUID remains the permanent identity. `profiles.id` references `auth.users.id`; users may update only `full_name` and may not update identity or platform role fields. `user_settings` stores `preferred_currency`, IANA `timezone`, `date_format`, and `language` for the same Auth identity.
 
-Telegram-provisioned users receive a profile through the existing provisioning workflow. Public registration is not implemented.
+New users verify an email during website registration; the verified user's profile is created through self-scoped RLS. They initialize a personal workspace through the protected onboarding flow. Telegram pairing is optional and happens afterward.
 
 ## Onboarding Lifecycle
 

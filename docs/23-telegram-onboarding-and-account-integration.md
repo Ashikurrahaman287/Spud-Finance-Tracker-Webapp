@@ -6,7 +6,7 @@ This task establishes the safe Telegram command boundary only. `/start`, `/help`
 
 ## Identity and Provisioning Model
 
-The database uses immutable positive Telegram numeric IDs. Provisioning RPCs validate a pre-provisioned Supabase Auth UUID and Telegram update; they are service-role-only and cannot be called by browser users or public routes. Existing identity lookup is service-role-only. No public registration or provisioning Route Handler exists.
+The database uses immutable positive Telegram numeric IDs. The website supports Supabase email/password registration with email OTP confirmation; Telegram linking remains optional and requires a user-authenticated, one-time pairing code. Provisioning RPCs validate a pre-provisioned Supabase Auth UUID and Telegram update; they are service-role-only and cannot be called by browser users or public routes. Existing identity lookup is service-role-only.
 
 ## Pairing and Linking
 
@@ -25,7 +25,7 @@ No permanent plaintext password or predictable Telegram-derived credential is cr
 
 ## Security Boundaries
 
-The bot has no Supabase service-role key or direct database access. Internal backend signing and replay enforcement remain a missing dependency from the approved Task08 design. The web build confirms no public registration or provisioning endpoint exists.
+The bot has no Supabase service-role key or direct database access. Internal backend signing and replay enforcement are implemented for the current bot operations. Production email OTP delivery and hosted account registration still require configuration and end-to-end verification.
 
 ## Verification
 
