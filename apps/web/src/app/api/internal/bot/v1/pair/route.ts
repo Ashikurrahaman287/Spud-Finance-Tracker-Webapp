@@ -1,37 +1,62 @@
-import { createHash } from "node:crypto";
-import { apiError, success } from "@/lib/api/response";
-import { authenticateBotRequest, isBotAuthError, isRecord } from "@/lib/api/bot-auth";
+import { createHash } from 'node:crypto';
+import { apiError, success } from '@/lib/api/response';
+import {
+  authenticateBotRequest,
+  isBotAuthError,
+  isRecord,
+} from '@/lib/api/bot-auth';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   const auth = await authenticateBotRequest(request);
   if (isBotAuthError(auth)) return auth;
-  if (!isRecord(auth.body)) return apiError(request, "VALIDATION_ERROR", "Invalid pairing request", 400);
+  if (!isRecord(auth.body))
+    return apiError(
+      request,
+      'VALIDATION_ERROR',
+      'Invalid pairing request',
+      400,
+    );
 
-  const { token, telegram_user_id, telegram_username, first_name, last_name } = auth.body;
+  const { token, telegram_user_id, telegram_username, first_name, last_name } =
+    auth.body;
   if (
-    typeof token !== "string" ||
+    typeof token !== 'string' ||
     !/^[a-f0-9]{64}$/i.test(token) ||
-    typeof telegram_user_id !== "number" ||
+    typeof telegram_user_id !== 'number' ||
     !Number.isSafeInteger(telegram_user_id) ||
     telegram_user_id < 1 ||
-    (telegram_username !== undefined && typeof telegram_username !== "string") ||
-    (first_name !== undefined && typeof first_name !== "string") ||
-    (last_name !== undefined && typeof last_name !== "string")
+    (telegram_username !== undefined &&
+      typeof telegram_username !== 'string') ||
+    (first_name !== undefined && typeof first_name !== 'string') ||
+    (last_name !== undefined && typeof last_name !== 'string')
   ) {
-    return apiError(request, "VALIDATION_ERROR", "Invalid pairing request", 400);
+    return apiError(
+      request,
+      'VALIDATION_ERROR',
+      'Invalid pairing request',
+      400,
+    );
   }
 
-  const tokenHash = createHash("sha256").update(token.toLowerCase()).digest("hex");
-  const { data, error } = await auth.supabase.rpc("consume_telegram_pairing", {
+  const tokenHash = createHash('sha256')
+    .update(token.toLowerCase())
+    .digest('hex');
+  const { data, error } = await auth.supabase.rpc('consume_telegram_pairing', {
     p_token_hash: tokenHash,
     p_telegram_user_id: telegram_user_id,
     p_telegram_username: telegram_username ?? null,
     p_first_name: first_name ?? null,
     p_last_name: last_name ?? null,
   });
-  if (error) return apiError(request, "CONFLICT", "Pairing token is invalid, expired, or already used", 409);
+  if (error)
+    return apiError(
+      request,
+      'CONFLICT',
+      'Pairing token is invalid, expired, or already used',
+      409,
+    );
 
   return success(request, { linked: true, user_id: data });
 }

@@ -170,12 +170,12 @@ Vercel's dashboard labels can change. If the monorepo build cannot resolve `@fin
 
 For each intended Preview or Production environment, set only the actual values required by the web app:
 
-| Name                                   | Value / handling                                                                              |
-| -------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | URL of the Supabase project assigned to that Vercel environment.                              |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | That same project's publishable key (`sb_publishable_...`). Public/browser-visible by design. |
-| `SUPABASE_SECRET_KEY` | Same project's secret key. Server-only; required by the signed Telegram endpoints to call restricted pairing/financial RPCs. |
-| `BOT_INTERNAL_API_SECRET` | Shared random secret. Server-only; must match the value in the bot's private `.env`. |
+| Name                                   | Value / handling                                                                                                             |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | URL of the Supabase project assigned to that Vercel environment.                                                             |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | That same project's publishable key (`sb_publishable_...`). Public/browser-visible by design.                                |
+| `SUPABASE_SECRET_KEY`                  | Same project's secret key. Server-only; required by the signed Telegram endpoints to call restricted pairing/financial RPCs. |
+| `BOT_INTERNAL_API_SECRET`              | Shared random secret. Server-only; must match the value in the bot's private `.env`.                                         |
 
 Add these values in Vercel **Project → Settings → Environment Variables**; never commit them. Configure Preview and Production separately to prevent an accidental cross-environment database connection. Redeploy after changing variables because they are applied at build/deployment time.
 
@@ -330,18 +330,18 @@ If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows sign
 
 ## 9. Environment variable reference
 
-| Variable                               | Consumer            | Secret?               | Required now                                                       |
-| -------------------------------------- | ------------------- | --------------------- | ------------------------------------------------------------------ |
-| `NEXT_PUBLIC_SUPABASE_URL`             | Web app             | No                    | Yes for Supabase-backed web features                               |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web app             | No                    | Yes for Supabase-backed web features                               |
-| `TELEGRAM_BOT_TOKEN`                   | Bot container       | **Yes**               | Yes to poll Telegram                                               |
-| `BACKEND_API_BASE_URL`                 | Bot container       | No                    | Yes; Vercel origin for signed API and health checks                 |
-| `BOT_INTERNAL_API_SECRET`              | Bot + Vercel server | **Yes**               | Required; values must match                                         |
-| `BOT_ENVIRONMENT`                      | Bot container       | No                    | Optional; defaults to `development`                                |
-| `LOG_LEVEL`                            | Bot container       | No                    | Optional; defaults to `INFO`                                       |
-| `REQUEST_TIMEOUT_SECONDS`              | Bot container       | No                    | Optional; defaults to `10`                                         |
-| `SUPABASE_SECRET_KEY`                  | Vercel server only  | **Privileged secret** | Required for bot-only pairing/financial RPCs                        |
-| `APP_URL`                              | No current consumer | No                    | Not required by the current code                                   |
+| Variable                               | Consumer            | Secret?               | Required now                                        |
+| -------------------------------------- | ------------------- | --------------------- | --------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Web app             | No                    | Yes for Supabase-backed web features                |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web app             | No                    | Yes for Supabase-backed web features                |
+| `TELEGRAM_BOT_TOKEN`                   | Bot container       | **Yes**               | Yes to poll Telegram                                |
+| `BACKEND_API_BASE_URL`                 | Bot container       | No                    | Yes; Vercel origin for signed API and health checks |
+| `BOT_INTERNAL_API_SECRET`              | Bot + Vercel server | **Yes**               | Required; values must match                         |
+| `BOT_ENVIRONMENT`                      | Bot container       | No                    | Optional; defaults to `development`                 |
+| `LOG_LEVEL`                            | Bot container       | No                    | Optional; defaults to `INFO`                        |
+| `REQUEST_TIMEOUT_SECONDS`              | Bot container       | No                    | Optional; defaults to `10`                          |
+| `SUPABASE_SECRET_KEY`                  | Vercel server only  | **Privileged secret** | Required for bot-only pairing/financial RPCs        |
+| `APP_URL`                              | No current consumer | No                    | Not required by the current code                    |
 
 Never commit `.env`, `.env.local`, or `apps/bot/.env`. The checked-in `.env.example` files must contain placeholders only.
 
@@ -355,11 +355,11 @@ Never commit `.env`, `.env.local`, or `apps/bot/.env`. The checked-in `.env.exam
 | Callback redirects fail                         | Check the Supabase Site URL and exact allowed `/auth/callback` URL for the environment.                                                                             |
 | Vercel cannot resolve workspace contracts       | Check Root Directory=`apps/web`, repository-root lockfile/install, and enable inclusion of source files outside the root directory.                                 |
 | Docker says `.env` missing                      | Copy `apps/bot/.env.example` to `apps/bot/.env`; never rename or commit a real secret file as an example.                                                           |
-| Bot settings validation fails                   | Compare the six variable names in `apps/bot/.env` with the table and `config.py`; the backend variable is `BACKEND_API_BASE_URL`.                                  |
-| Bot requests return not configured              | Configure `SUPABASE_SECRET_KEY` and matching `BOT_INTERNAL_API_SECRET` as Vercel server environment variables, apply the new migration, then redeploy.               |
+| Bot settings validation fails                   | Compare the six variable names in `apps/bot/.env` with the table and `config.py`; the backend variable is `BACKEND_API_BASE_URL`.                                   |
+| Bot requests return not configured              | Configure `SUPABASE_SECRET_KEY` and matching `BOT_INTERNAL_API_SECRET` as Vercel server environment variables, apply the new migration, then redeploy.              |
 | Bot exits/restarts                              | Inspect `docker compose logs --tail 100 bot`; validate the test token and URL. Avoid printing environment variables.                                                |
 | Bot transaction is rejected                     | Pair the Telegram account, complete workspace setup, and ensure exactly one active financial account uses the preferred currency.                                   |
-| `/Debt` appears under expenses                   | Expected: `/Debt` is currently an expense shortcut and does not maintain loan/debt balances.                                                                        |
+| `/Debt` appears under expenses                  | Expected: `/Debt` is currently an expense shortcut and does not maintain loan/debt balances.                                                                        |
 | `/api/v1/health` is green but data access fails | Health checks only the Next.js process. Verify Vercel runtime logs, Supabase project/keys, Auth redirect settings, migrations, and RLS separately.                  |
 
 ## 11. Production go/no-go checklist

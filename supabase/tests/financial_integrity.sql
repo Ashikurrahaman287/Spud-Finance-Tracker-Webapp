@@ -169,7 +169,12 @@ BEGIN
      OR has_table_privilege('authenticated', 'public.transactions', 'INSERT')
      OR has_table_privilege('authenticated', 'public.account_entries', 'INSERT')
      OR has_table_privilege('authenticated', 'public.account_entries', 'UPDATE')
-     OR has_table_privilege('authenticated', 'public.account_entries', 'DELETE') THEN
+     OR has_table_privilege('authenticated', 'public.account_entries', 'DELETE')
+     OR has_function_privilege('anon', 'public.bot_post_income_expense(bigint,text,numeric,text,text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.bot_post_income_expense(bigint,text,numeric,text,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.bot_post_income_expense(bigint,text,numeric,text,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.bot_get_financial_summary(bigint,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.consume_bot_request_nonce(uuid,timestamptz)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Unexpected anonymous, authenticated read, or direct ledger privileges';
   END IF;
 
@@ -181,11 +186,11 @@ BEGIN
       'profiles', 'user_settings', 'workspaces', 'workspace_members', 'user_roles',
       'telegram_accounts', 'categories', 'notifications', 'activity_logs', 'admin_logs',
       'financial_accounts', 'payment_methods', 'transactions', 'transaction_splits',
-      'account_entries', 'bot_updates', 'bot_events'
+      'account_entries', 'bot_updates', 'bot_events', 'bot_request_nonces'
     )
     AND c.relrowsecurity;
-  IF v_rows <> 17 THEN
-    RAISE EXCEPTION 'Expected RLS on 17 user/platform tables; found %', v_rows;
+  IF v_rows <> 18 THEN
+    RAISE EXCEPTION 'Expected RLS on 18 user/platform tables; found %', v_rows;
   END IF;
 
   IF NOT EXISTS (
@@ -199,7 +204,7 @@ BEGIN
         'profiles', 'user_settings', 'workspaces', 'workspace_members', 'user_roles',
         'telegram_accounts', 'categories', 'notifications', 'activity_logs', 'admin_logs',
         'financial_accounts', 'payment_methods', 'transactions', 'transaction_splits',
-        'account_entries', 'bot_updates', 'bot_events'
+        'account_entries', 'bot_updates', 'bot_events', 'bot_request_nonces'
       )
       AND ('anon'::name = ANY (roles) OR qual = 'true' OR with_check = 'true')
   ) THEN

@@ -1,0 +1,95 @@
+BEGIN;
+
+INSERT INTO auth.users (id, email, raw_user_meta_data)
+VALUES ('91000000-0000-0000-0000-000000000001', 'bot-test@example.test', '{}'::jsonb);
+
+INSERT INTO public.profiles (id, full_name)
+VALUES ('91000000-0000-0000-0000-000000000001', 'Bot integration test');
+
+INSERT INTO public.workspaces (id, name, workspace_type, created_by, timezone)
+VALUES ('92000000-0000-0000-0000-000000000001', 'Bot integration workspace', 'personal', '91000000-0000-0000-0000-000000000001', 'Asia/Dhaka');
+
+INSERT INTO public.workspace_members (workspace_id, user_id, role, status, joined_at, created_by)
+VALUES ('92000000-0000-0000-0000-000000000001', '91000000-0000-0000-0000-000000000001', 'owner', 'active', now(), '91000000-0000-0000-0000-000000000001');
+
+INSERT INTO public.user_settings (user_id, preferred_currency, timezone)
+VALUES ('91000000-0000-0000-0000-000000000001', 'BDT', 'Asia/Dhaka');
+
+INSERT INTO public.financial_accounts
+  (id, workspace_id, name, account_type, account_class, currency_code)
+VALUES ('93000000-0000-0000-0000-000000000001', '92000000-0000-0000-0000-000000000001', 'Bot test cash', 'cash', 'asset', 'BDT');
+
+INSERT INTO public.telegram_pairing_tokens (user_id, token_hash, expires_at)
+VALUES ('91000000-0000-0000-0000-000000000001', repeat('a', 64), now() + interval '10 minutes');
+
+SET LOCAL ROLE service_role;
+
+DO $$
+DECLARE
+  v_user_id uuid := '91000000-0000-0000-0000-000000000001';
+  v_account_id uuid := '93000000-0000-0000-0000-000000000001';
+  v_telegram_user_id bigint := 9100000001;
+  v_nonce uuid := '94000000-0000-0000-0000-000000000001';
+  v_token_hash text := repeat('a', 64);
+  v_pair_user_id uuid;
+  v_result jsonb;
+  v_duplicate jsonb;
+  v_summary jsonb;
+  v_transaction_id uuid;
+BEGIN
+  IF NOT public.consume_bot_request_nonce(v_nonce, now()) THEN
+    RAISE EXCEPTION 'A fresh bot nonce was rejected';
+  END IF;
+  IF public.consume_bot_request_nonce(v_nonce, now()) THEN
+    RAISE EXCEPTION 'A replayed bot nonce was accepted';
+  END IF;
+
+  v_pair_user_id := public.consume_telegram_pairing(
+    v_token_hash, v_telegram_user_id, 'bot_test', 'Bot', 'Test'
+  );
+  IF v_pair_user_id <> v_user_id THEN
+    RAISE EXCEPTION 'Pairing returned the wrong user';
+  END IF;
+
+  v_result := public.bot_post_income_expense(
+    v_telegram_user_id, 'expense', 250, 'Lunch', 'tg:9100000001:1'
+  );
+  v_transaction_id := (v_result->>'transaction_id')::uuid;
+  IF v_result->>'currency_code' <> 'BDT'
+     OR (v_result->>'amount_minor')::bigint <> 25000
+     OR v_result->>'duplicate' <> 'false' THEN
+    RAISE EXCEPTION 'Expense result did not return expected minor units';
+  END IF;
+
+  v_duplicate := public.bot_post_income_expense(
+    v_telegram_user_id, 'expense', 250, 'Lunch', 'tg:9100000001:1'
+  );
+  IF (v_duplicate->>'transaction_id')::uuid <> v_transaction_id
+     OR v_duplicate->>'duplicate' <> 'true' THEN
+    RAISE EXCEPTION 'Replayed Telegram transaction was not idempotent';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.transactions
+    WHERE id = v_transaction_id AND source = 'telegram'
+      AND transaction_type = 'expense' AND amount_minor = 25000
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.account_entries
+    WHERE transaction_id = v_transaction_id AND account_id = v_account_id
+      AND amount_minor = -25000 AND currency_code = 'BDT'
+  ) THEN
+    RAISE EXCEPTION 'Telegram expense did not create its transaction and ledger entry';
+  END IF;
+
+  v_summary := public.bot_get_financial_summary(v_telegram_user_id, 'today');
+  IF v_summary->>'period' <> 'today'
+     OR jsonb_array_length(v_summary->'totals') <> 1
+     OR v_summary->'totals'->0->>'transaction_type' <> 'expense'
+     OR (v_summary->'totals'->0->>'amount_minor')::bigint <> 25000 THEN
+    RAISE EXCEPTION 'Today summary did not include the Telegram expense';
+  END IF;
+END;
+$$;
+
+RESET ROLE;
+ROLLBACK;
