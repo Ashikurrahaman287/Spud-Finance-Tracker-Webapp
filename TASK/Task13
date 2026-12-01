@@ -1,0 +1,398 @@
+# TASK 13 — Finance Tracker: Financial Account Management
+
+## Role
+
+Act as a Senior Full-Stack Engineer specializing in financial management applications.
+
+Implement the complete financial account management module using the existing database, RLS policies, financial engine, API architecture and frontend design system.
+
+This task covers account creation, editing, opening balances, account details and archiving.
+
+Do not rebuild the financial engine.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before making changes:
+
+1. Inspect Tasks 01–12 documentation.
+2. Inspect the financial_accounts schema.
+3. Inspect account-related RLS policies.
+4. Inspect workspace ownership and membership rules.
+5. Inspect the ledger implementation from Task 10.
+6. Inspect opening balance handling.
+7. Inspect the existing API architecture.
+8. Inspect dashboard account queries.
+9. Inspect the application design system.
+
+If opening balances or account operations are not correctly supported by the existing financial engine, stop and report the missing implementation.
+
+Do not create a second balance calculation system.
+
+## 2. Account Types
+
+Support the following account types:
+
+### Assets
+
+- Cash
+- Bank account
+- Mobile wallet
+- Savings
+- Other asset
+
+### Liabilities
+
+- Credit card
+- Loan or other liability
+
+Use the existing database enum or account-type architecture.
+
+Do not introduce incompatible duplicate types.
+
+## 3. Account Creation
+
+Create an authenticated account creation experience.
+
+Fields:
+
+- Account name.
+- Account type.
+- Currency.
+- Opening balance.
+- Optional description.
+- Optional account color or icon.
+
+Examples:
+
+- Personal Cash
+- BRAC Bank
+- bKash
+- Nagad
+- Savings Account
+- Credit Card
+
+Requirements:
+
+- Account name is required.
+- Account type is required.
+- Currency is required.
+- Opening balance must be a valid monetary amount.
+- Opening balance may be zero.
+- Opening balance must use integer minor units internally.
+- Validate currency exponent correctly.
+- Prevent invalid negative values where the selected account type and opening-balance rules prohibit them.
+- Prevent duplicate or confusing account names where appropriate without unnecessarily blocking legitimate accounts.
+
+Use BDT as the user's default currency when applicable, based on their settings.
+
+Allow the user to select another supported currency.
+
+Do not assume every account uses the workspace's default currency.
+
+## 4. Opening Balance Handling
+
+Opening balances must be integrated into the existing financial ledger architecture.
+
+Critical rules:
+
+- Never simply insert a manually editable current_balance.
+- Opening balances must be represented using the approved ledger design.
+- The resulting balance must reconcile with the financial engine.
+- Opening balance initialization must be atomic and idempotent.
+- Repeated submissions must not create duplicate opening entries.
+- Store the opening-balance source or reference where appropriate.
+- Do not classify opening balances as ordinary income.
+
+If the existing ledger schema does not safely support opening-balance entries, design the required migration and database operation, test it in isolation, and document it.
+
+Do not bypass ledger protections.
+
+## 5. Account List Page
+
+Build:
+
+/accounts
+
+Display:
+
+- Account name.
+- Account type.
+- Currency.
+- Current calculated balance.
+- Account icon or color.
+- Active or archived status.
+
+Requirements:
+
+- Group assets and liabilities separately.
+- Do not combine different currencies into one misleading total.
+- Provide a clear create-account action.
+- Show a useful empty state.
+- Allow users to open account details.
+- Sort accounts sensibly.
+- Keep the interface responsive.
+
+Account balances must come from the financial engine.
+
+## 6. Account Details Page
+
+Build an appropriate account details route.
+
+Display:
+
+- Account name.
+- Account type.
+- Currency.
+- Current ledger-derived balance.
+- Opening balance.
+- Creation date.
+- Account description.
+- Recent account activity.
+
+Provide navigation to the full transaction history filtered to the selected account.
+
+Do not expose records from other accounts or workspaces.
+
+If transaction history functionality is not yet complete, show a clear placeholder and do not invent records.
+
+## 7. Edit Account
+
+Allow users to update permitted account metadata.
+
+Editable fields:
+
+- Account name.
+- Description.
+- Icon or color.
+- Other non-financial display settings supported by the schema.
+
+Do not allow ordinary users to overwrite the current balance.
+
+Do not silently rewrite historical ledger entries.
+
+Currency changes require special care.
+
+If an account has financial history, do not allow a simple currency switch that changes the meaning of existing entries.
+
+If safe conversion or migration is not supported, make the currency immutable after the account has posted financial activity.
+
+Changing an account's name must not change transaction history.
+
+## 8. Account Archiving
+
+Allow users to archive inactive accounts.
+
+Requirements:
+
+- Archived accounts remain in the database.
+- Historical transactions remain intact.
+- Ledger entries remain intact.
+- Archived accounts are hidden from default active-account lists.
+- Provide a way to view archived accounts.
+- Support restoring an archived account if the schema allows it safely.
+
+Prevent new financial transactions against archived accounts.
+
+Do not physically delete accounts that contain financial history.
+
+If an account has never been used, any deletion option must still respect database relationships and financial-engine constraints.
+
+Prefer archiving over deletion.
+
+## 9. Backend API
+
+Use the existing API architecture and response conventions.
+
+Suggested endpoints:
+
+GET /api/v1/accounts
+
+POST /api/v1/accounts
+
+GET /api/v1/accounts/:accountId
+
+PATCH /api/v1/accounts/:accountId
+
+POST /api/v1/accounts/:accountId/archive
+
+POST /api/v1/accounts/:accountId/restore
+
+Use existing route naming conventions if already established.
+
+Requirements:
+
+- Authenticate every request server-side.
+- Resolve the workspace from trusted session context.
+- Verify workspace membership.
+- Never trust a client-supplied owner ID.
+- Validate every input.
+- Respect RLS.
+- Use controlled database operations.
+- Prevent cross-workspace account access.
+- Use idempotency for account creation and opening-balance initialization.
+- Return consistent error responses.
+
+Do not expose the Supabase service-role key.
+
+## 10. Frontend Components
+
+Create reusable components as appropriate.
+
+Suggested structure:
+
+components/
+  accounts/
+    AccountList.tsx
+    AccountCard.tsx
+    AccountForm.tsx
+    AccountTypeSelector.tsx
+    CurrencySelector.tsx
+    OpeningBalanceInput.tsx
+    AccountDetails.tsx
+    AccountActivity.tsx
+    AccountActions.tsx
+    ArchiveAccountDialog.tsx
+
+Use the existing Task 11 design system.
+
+The interface should feel consistent with the dashboard.
+
+## 11. Financial Precision and Currency
+
+Mandatory:
+
+- Store amounts in integer minor units.
+- Never use floating-point values for authoritative monetary calculations.
+- Respect currency exponent rules.
+- Format currencies using appropriate locale-aware formatting.
+- Do not combine different currencies without a documented conversion mechanism.
+
+Examples:
+
+- BDT: 10000 minor units = ৳100.00
+- USD: 10000 minor units = $100.00
+- JPY: currency exponent is zero.
+
+Ensure the UI does not assume every currency has two decimal places.
+
+## 12. Security and Workspace Isolation
+
+Test:
+
+- User A can create accounts in their own workspace.
+- User A cannot view User B's accounts.
+- User A cannot edit User B's accounts.
+- User A cannot archive User B's accounts.
+- Anonymous requests are rejected.
+- Users cannot change account ownership.
+- Users cannot manipulate authoritative balances.
+- Archived accounts cannot receive new transactions.
+- Ledger restrictions remain enforced.
+
+Do not weaken RLS or database permissions.
+
+## 13. Testing
+
+Implement tests covering:
+
+1. Create a cash account.
+2. Create a bank account.
+3. Create a mobile wallet account.
+4. Create a liability account.
+5. Create an account with zero opening balance.
+6. Create an account with a nonzero opening balance.
+7. Verify opening balance reconciliation.
+8. Verify duplicate submissions do not duplicate ledger entries.
+9. Edit account metadata.
+10. Reject unauthorized currency changes.
+11. Archive an account.
+12. Restore an account.
+13. Preserve historical financial records.
+14. Prevent new transactions against archived accounts.
+15. Verify workspace isolation.
+16. Verify multi-currency handling.
+17. Verify mobile responsiveness.
+
+Use isolated test records.
+
+## 14. Performance
+
+- Use efficient account queries.
+- Avoid unnecessary ledger aggregation queries.
+- Use existing indexes.
+- Limit recent activity on account details.
+- Avoid fetching the entire transaction history.
+- Avoid unnecessary frontend requests.
+
+## 15. Documentation
+
+Create:
+
+docs/18-financial-account-management.md
+
+Document:
+
+- Supported account types.
+- Account creation.
+- Opening balance implementation.
+- Ledger integration.
+- Currency restrictions.
+- Editing rules.
+- Archiving and restoration.
+- API endpoints.
+- RLS and security.
+- Test results.
+- Known limitations.
+
+## 16. Strict Scope Restrictions
+
+Do not:
+
+- Build income/expense creation.
+- Build transfer creation.
+- Build complete transaction management.
+- Build the Telegram bot.
+- Build admin functionality.
+- Add investments.
+- Add advanced budgeting.
+- Add savings goals.
+- Add currency exchange calculations.
+- Add public registration.
+- Rewrite the financial engine.
+- Deploy or modify production data.
+
+## 17. Vercel Compatibility
+
+Maintain compatibility with request-driven Vercel functions and portable VPS hosting.
+
+Do not introduce:
+
+- Persistent background workers.
+- Long-running server processes.
+- Local filesystem persistence.
+- Paid Vercel-only dependencies.
+
+Remember that Vercel Hobby is restricted to personal/non-commercial use. Commercial production requires an appropriate hosting plan or another suitable host.
+
+## 18. Completion Report
+
+Report:
+
+1. Account management pages.
+2. Supported account types.
+3. Account creation implementation.
+4. Opening balance implementation.
+5. Ledger integration.
+6. Currency handling.
+7. Account editing restrictions.
+8. Archive and restore functionality.
+9. API endpoints.
+10. RLS and workspace isolation test results.
+11. TypeScript, lint and build results.
+12. Documentation created.
+13. Confirmation that historical financial records remain intact.
+14. Confirmation that no production data was modified.
+15. Confirmation that Telegram-only account creation remains enforced.
+
+DONE
+

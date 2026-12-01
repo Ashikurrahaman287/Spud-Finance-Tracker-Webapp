@@ -1,0 +1,358 @@
+# TASK 08 — Finance Tracker: Telegram Account Linking & Secure Identity Verification
+
+## Role
+
+Act as a Senior Backend Engineer, Supabase Security Architect and Telegram Authentication Specialist.
+
+Implement the secure identity integration architecture between our Finance Tracker backend and Telegram.
+
+Follow Tasks 01–07.
+
+## 1. Non-Negotiable Business Rules
+
+Our account creation policy:
+
+**ALL USER ACCOUNTS MUST BE CREATED THROUGH THE OFFICIAL TELEGRAM BOT.**
+
+There must be no other account-creation channel.
+
+Rules:
+
+- Website registration is prohibited.
+- Google signup is prohibited.
+- Email signup is prohibited.
+- Public account provisioning is prohibited.
+- Telegram numeric user ID is the permanent external Telegram identity.
+- Telegram username is optional and mutable.
+- A Telegram identity cannot be linked to multiple accounts.
+- Existing users must not accidentally receive duplicate accounts.
+- Every user must have their own isolated financial workspace.
+
+Do not weaken these rules.
+
+## 2. Mandatory Pre-Implementation Inspection
+
+Inspect:
+
+- Tasks 01–07 documentation.
+- Current Supabase Auth configuration.
+- Profiles table.
+- Telegram accounts table.
+- Workspaces and workspace_members tables.
+- RLS policies.
+- Database functions and triggers.
+- Existing authentication and provisioning architecture.
+- Existing API routes.
+- Environment variables.
+
+Identify whether Task 06's provisioning design and Task 07's workspace creation are compatible with this task.
+
+If there are conflicting implementations, stop and report them before modifying anything.
+
+Do not create duplicate identity systems.
+
+## 3. Telegram Identity Model
+
+Use the Telegram numeric user ID as the external identity.
+
+The system must support:
+
+- Telegram numeric ID.
+- Telegram username (nullable).
+- Telegram first name.
+- Telegram last name (nullable).
+- Linked account UUID.
+- Link status.
+- Created timestamp.
+- Last verified timestamp.
+
+Requirements:
+
+- Telegram numeric ID must be unique.
+- One active Telegram identity must map to one Supabase Auth user.
+- One Supabase Auth user must not receive multiple Telegram identities unless a future approved design explicitly allows it.
+- Usernames must never be used as permanent identifiers.
+- Telegram identity records must not be freely editable by users.
+
+Use the existing schema where possible.
+
+Create a migration only if necessary.
+
+## 4. Trusted Bot-to-Backend Authentication
+
+Design a secure authentication mechanism for the future Telegram bot.
+
+The bot will eventually communicate with the backend through authenticated HTTPS API requests.
+
+Requirements:
+
+- Use server-to-server authentication.
+- Keep bot credentials in server-only environment variables.
+- Never expose bot secrets in browser code.
+- Never store bot credentials in the public repository.
+- Never accept arbitrary user IDs from unauthenticated clients.
+- Validate request structure.
+- Add timestamp validation and replay protection where appropriate.
+- Support idempotency keys.
+- Rate-limit sensitive operations.
+- Avoid logging credentials or tokens.
+
+Do not use the Supabase service-role key as a substitute for bot authentication.
+
+If a service-role key is required internally for controlled provisioning, keep it strictly server-side and expose only narrowly scoped operations.
+
+Document the exact authentication mechanism and its limitations.
+
+## 5. Telegram Account Provisioning
+
+Design an idempotent provisioning service.
+
+Expected future behavior:
+
+1. Telegram user sends /start to the official bot.
+2. The bot receives a Telegram update.
+3. The bot identifies the Telegram numeric user ID.
+4. The bot sends a verified request to the trusted backend.
+5. The backend authenticates the bot.
+6. The backend checks whether the Telegram identity already exists.
+7. If the identity exists, return the existing account.
+8. If no identity exists, provision a new Supabase Auth user.
+9. Create or verify the user's profile.
+10. Create or verify the user's default workspace.
+11. Store the Telegram identity association.
+12. Return a safe result to the bot.
+
+Requirements:
+
+- Account creation must be idempotent.
+- Concurrent duplicate requests must not create multiple accounts.
+- Database uniqueness constraints must enforce identity uniqueness.
+- Use transactions or a carefully designed compensation strategy.
+- Prevent partial account creation.
+- Do not create an insecure default password.
+- Do not expose Supabase Auth administrative APIs to the bot.
+- Do not allow a normal website user to call this operation.
+
+If provisioning cannot be fully atomic across Supabase Auth and PostgreSQL, document the exact recovery and reconciliation process.
+
+## 6. Website-to-Telegram Account Linking
+
+Prepare a secure linking flow for users who already have a website account.
+
+The linking process should:
+
+1. Require an authenticated existing user.
+2. Generate a cryptographically secure, short-lived pairing token.
+3. Bind the token to the authenticated Supabase user UUID.
+4. Make the token single-use.
+5. Set a short expiry.
+6. Allow the user to open the official Telegram bot.
+7. Verify the Telegram identity through trusted bot communication.
+8. Atomically consume the pairing token.
+9. Create the Telegram association.
+10. Reject expired, reused or already-associated identities.
+
+IMPORTANT:
+
+This linking flow must not become an alternative account-creation mechanism.
+
+If a Telegram identity does not have an existing account, it must follow the approved Telegram-only provisioning process instead.
+
+Never allow a browser to submit an arbitrary Telegram ID and claim it has been verified.
+
+## 7. Identity Conflict Handling
+
+Handle these cases:
+
+- Telegram ID already linked to the same user.
+- Telegram ID linked to another user.
+- User already has a different Telegram identity.
+- Pairing token expired.
+- Pairing token already used.
+- Pairing token invalid.
+- Bot request authentication failure.
+- Duplicate concurrent provisioning requests.
+- Telegram username changed.
+- Telegram username unavailable.
+
+Provide safe and understandable error responses.
+
+Never reveal another user's private account information.
+
+## 8. Authentication Credential Strategy
+
+Review the Task 06 website login design.
+
+The Telegram-created user must be able to access the website securely.
+
+Requirements:
+
+- Do not derive passwords from Telegram IDs.
+- Do not derive passwords from Telegram usernames.
+- Do not create predictable credentials.
+- Do not expose temporary credentials in logs.
+- Do not assume Telegram provides a verified email.
+- Do not assume Supabase natively supports arbitrary username/password authentication.
+
+Document the chosen secure credential issuance and recovery design.
+
+Do not introduce an alternative registration mechanism.
+
+If a design decision requires user approval, document the alternatives and stop before implementing the irreversible choice.
+
+## 9. Database Security
+
+Review the Telegram identity table and associated permissions.
+
+Requirements:
+
+- Enable RLS.
+- Prevent arbitrary client-side identity creation.
+- Prevent arbitrary Telegram ID modification.
+- Restrict pairing-token reads and writes.
+- Protect provisioning functions.
+- Prevent cross-user identity access.
+- Keep sensitive identity operations server-controlled.
+- Use safe SECURITY DEFINER configuration if such functions are required.
+- Restrict function EXECUTE privileges.
+- Avoid RLS bypasses beyond narrowly authorized operations.
+
+Do not use permissive policies such as USING(true) on private identity tables.
+
+Do not edit previously applied migrations.
+
+## 10. API Structure
+
+Prepare the backend endpoints or service functions needed for:
+
+- Trusted Telegram identity verification.
+- Telegram account provisioning.
+- Existing identity lookup.
+- Pairing token creation.
+- Pairing token consumption.
+- Identity conflict handling.
+- Account-link status retrieval.
+
+All endpoints must:
+
+- Validate inputs.
+- Authenticate the caller.
+- Enforce authorization.
+- Use consistent error responses.
+- Avoid exposing internal credentials.
+- Be compatible with Next.js request-driven serverless execution.
+
+Do not create an endpoint that allows public account creation.
+
+## 11. Audit and Monitoring
+
+Record important identity events:
+
+- Account provisioned through Telegram.
+- Telegram identity linked.
+- Pairing token issued.
+- Pairing token consumed.
+- Pairing attempt rejected.
+- Duplicate identity attempt.
+- Provisioning failure.
+
+Do not log passwords, bot tokens, pairing tokens or Supabase secrets.
+
+Keep audit records protected from ordinary users.
+
+## 12. Vercel Compatibility
+
+Maintain Vercel Hobby technical compatibility for development and personal testing.
+
+- No long-running Telegram polling inside Vercel.
+- No persistent workers.
+- No paid Vercel-only services.
+- Use request-driven backend endpoints.
+- Keep the bot independently deployable in Docker on a VPS.
+
+Vercel Hobby is restricted to personal/non-commercial use. Commercial production must use an appropriate hosting plan or VPS deployment.
+
+## 13. Testing
+
+Test:
+
+1. Trusted bot authentication succeeds.
+2. Invalid bot credentials are rejected.
+3. Invalid or replayed requests are rejected.
+4. Telegram numeric ID uniqueness is enforced.
+5. Existing Telegram identity returns the existing account.
+6. Duplicate provisioning does not create duplicate users.
+7. Concurrent provisioning requests are safe.
+8. Website users cannot provision accounts.
+9. Website users cannot invent Telegram identities.
+10. Pairing tokens expire.
+11. Pairing tokens are single-use.
+12. Pairing tokens cannot be reused.
+13. Cross-user linking is rejected.
+14. Telegram identity conflicts are handled safely.
+15. RLS prevents unauthorized identity access.
+16. Secrets are never exposed to the browser.
+
+Use isolated test identities only.
+
+Do not create real Telegram accounts or modify production data.
+
+## 14. Documentation
+
+Create:
+
+`docs/13-telegram-identity-and-provisioning.md`
+
+Document:
+
+- Telegram identity architecture.
+- Bot-to-backend authentication.
+- Account provisioning.
+- Idempotency.
+- Pairing-token lifecycle.
+- Identity conflict handling.
+- Credential strategy.
+- Database security.
+- API contracts.
+- Audit events.
+- VPS bot deployment requirements.
+- Remaining decisions.
+
+## 15. Strict Execution Rules
+
+Do not:
+
+- Build the actual Telegram bot.
+- Enable website registration.
+- Add Google signup.
+- Add email signup.
+- Create public provisioning endpoints.
+- Build financial transaction functionality.
+- Build the admin dashboard.
+- Add investments.
+- Add advanced budgeting.
+- Add savings goals.
+- Deploy to production.
+- Modify production data.
+
+## Completion Report
+
+Report:
+
+1. Identity schema and migrations.
+2. Trusted bot authentication design.
+3. Account provisioning implementation.
+4. Pairing-token implementation.
+5. Identity conflict handling.
+6. Credential strategy.
+7. RLS and database permissions.
+8. API endpoints.
+9. Audit logging.
+10. Test results.
+11. Remaining manual configuration.
+12. Unresolved architectural decisions.
+13. Confirmation that Telegram remains the only account-creation channel.
+14. Confirmation that production services were not modified.
+
+DONE
+

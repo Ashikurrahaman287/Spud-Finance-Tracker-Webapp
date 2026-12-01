@@ -1,0 +1,613 @@
+# TASK 04 — Finance Tracker: Database Schema, Migrations & Relationships
+
+## Role
+
+Act as a Principal Database Architect and Senior PostgreSQL/Supabase Engineer.
+
+Your responsibility is to design and implement the initial production-quality database schema for our Finance Tracker SaaS.
+
+This is a new project. Follow the approved architecture documents and the existing repository configuration.
+
+You must prioritize financial accuracy, multi-tenant data isolation, data integrity, maintainability and migration safety.
+
+---
+
+## 1. Pre-Implementation Inspection
+
+Before writing SQL:
+
+1. Inspect the repository structure.
+2. Read the approved database blueprint.
+3. Read the financial engine rules.
+4. Read the authentication and security architecture.
+5. Inspect existing Supabase migrations.
+6. Check whether the development Supabase project is linked.
+7. Check whether any tables or existing data already exist.
+
+Do not assume the database is empty.
+
+If Tasks 01–03 are incomplete, stop and report the missing prerequisites.
+
+If the actual Supabase project differs from the approved documentation, report the discrepancy before proceeding.
+
+Never delete, reset or overwrite existing database objects without explicit authorization.
+
+---
+
+## 2. Database Standards
+
+Use:
+
+- Supabase PostgreSQL
+- UUID primary keys
+- BIGINT for monetary minor units
+- ISO 4217 currency codes
+- TIMESTAMPTZ for timestamps
+- UTC as the storage convention
+- Foreign keys
+- Unique constraints
+- Check constraints
+- Appropriate indexes
+
+Use consistent naming conventions.
+
+All migrations must be version-controlled inside:
+
+`supabase/migrations/`
+
+Never make undocumented manual schema changes through the Supabase SQL Editor.
+
+---
+
+## 3. User Management Tables
+
+### profiles
+
+Connect user profiles to `auth.users`.
+
+Suggested fields:
+
+- id (references auth.users.id)
+- full_name
+- avatar_url
+- status
+- created_at
+- updated_at
+
+Use the authenticated Supabase user UUID as the profile ID.
+
+Do not create an authentication trigger or registration flow in this task unless explicitly required by the approved architecture. Those belong to later tasks.
+
+### user_settings
+
+Suggested fields:
+
+- id
+- user_id
+- preferred_currency
+- timezone
+- date_format
+- language
+- created_at
+- updated_at
+
+The preferred currency and timezone must be configurable.
+
+Do not hardcode BDT as the only supported currency.
+
+---
+
+## 4. Workspace Tables
+
+### workspaces
+
+Suggested fields:
+
+- id
+- name
+- workspace_type
+- created_at
+- updated_at
+
+### workspace_members
+
+Suggested fields:
+
+- id
+- workspace_id
+- user_id
+- role
+- joined_at
+- created_at
+
+Requirements:
+
+- Support private personal workspaces.
+- Prepare for future shared/family workspaces.
+- Enforce unique workspace/user membership.
+- Define valid membership roles.
+- Do not allow users to grant themselves privileged platform roles.
+
+A new user's default workspace will be created in a later onboarding task.
+
+Do not create a default workspace automatically in this task.
+
+---
+
+## 5. Telegram Account Table
+
+### telegram_accounts
+
+Suggested fields:
+
+- id
+- user_id
+- telegram_user_id
+- telegram_username
+- first_name
+- linked_at
+- status
+- created_at
+- updated_at
+
+Requirements:
+
+- Telegram numeric user ID must be unique.
+- Treat Telegram username as optional and mutable.
+- Use the immutable numeric Telegram ID for account identity.
+- Prevent one Telegram identity from being linked to multiple users.
+- Do not implement account linking yet.
+
+---
+
+## 6. Financial Accounts Table
+
+### financial_accounts
+
+Suggested fields:
+
+- id
+- workspace_id
+- name
+- account_type
+- currency_code
+- opening_balance_minor
+- is_active
+- description
+- created_at
+- updated_at
+
+Support these account types:
+
+- cash
+- bank
+- mobile_wallet
+- credit_card
+- savings
+- other_asset
+- liability
+
+Requirements:
+
+- Account balances must use integer minor units.
+- Each account must have its own currency.
+- Opening balances must be preserved.
+- Accounts must belong to a workspace.
+- Support inactive or archived accounts.
+- Do not permit invalid account types.
+- Decide and document the sign convention for liabilities and their presentation in net-worth calculations.
+
+Do not store a manually editable current balance as the authoritative balance.
+
+---
+
+## 7. Categories Table
+
+### categories
+
+Suggested fields:
+
+- id
+- workspace_id
+- name
+- category_type
+- icon
+- color
+- is_system
+- is_active
+- created_at
+- updated_at
+
+Support:
+
+- income categories
+- expense categories
+
+Requirements:
+
+- Categories must be workspace-scoped.
+- Prevent inappropriate category types.
+- Prevent duplicate active category names where appropriate.
+- Prepare for default categories without hardcoding them into frontend components.
+
+Do not implement a category-management UI.
+
+---
+
+## 8. Transactions Table
+
+### transactions
+
+This is the central financial transaction record.
+
+Suggested fields:
+
+- id
+- workspace_id
+- created_by
+- transaction_type
+- amount_minor
+- currency_code
+- transaction_date
+- description
+- notes
+- status
+- idempotency_key
+- source
+- external_reference
+- created_at
+- updated_at
+- reversed_transaction_id (where applicable)
+
+Supported transaction types:
+
+- income
+- expense
+- transfer
+
+Requirements:
+
+- Use positive transaction amounts.
+- Account movement direction must be represented in ledger entries.
+- Store transaction currency explicitly.
+- Validate transaction type and status.
+- Preserve creator identity.
+- Support web and Telegram transaction sources.
+- Enforce idempotency within the appropriate user/workspace scope.
+- Prevent duplicate external Telegram updates.
+- Do not permit invalid financial records.
+
+Document how transaction records relate to account ledger entries.
+
+---
+
+## 9. Transaction Splits Table
+
+### transaction_splits
+
+Suggested fields:
+
+- id
+- transaction_id
+- category_id
+- amount_minor
+- description
+- created_at
+
+Requirements:
+
+- Support categorizing a transaction into multiple parts.
+- Validate that split totals equal the parent transaction amount where splits are used.
+- Prevent invalid or negative split amounts.
+- Ensure category and transaction belong to the same workspace through suitable database constraints or controlled database logic.
+
+Do not force every transaction to have a split if uncategorized transactions are supported.
+
+---
+
+## 10. Account Ledger Table
+
+### account_entries
+
+This is a critical financial table.
+
+Suggested fields:
+
+- id
+- workspace_id
+- account_id
+- transaction_id
+- entry_type
+- amount_minor
+- currency_code
+- created_at
+- reversal_of_entry_id (where applicable)
+
+Use a documented signed amount convention:
+
+- Positive amount = money entering the account.
+- Negative amount = money leaving the account.
+
+Examples:
+
+Income:
+- Cash account: +৳2,000
+
+Expense:
+- Cash account: −৳500
+
+Transfer:
+- Source account: −৳5,000
+- Destination account: +৳5,000
+
+Requirements:
+
+- Every entry must belong to an account and workspace.
+- Entry currency must match account currency.
+- The linked transaction must belong to the same workspace.
+- Enforce valid entry types.
+- Support transaction reversals.
+- Preserve financial history.
+- Prevent arbitrary direct modifications of posted ledger records through normal application access.
+- Use database constraints or controlled database operations to preserve consistency.
+
+For a normal same-currency transfer, the source and destination entries must balance.
+
+For cross-currency transfers, document the required exchange-rate and rounding design. Do not silently treat different currency amounts as equal.
+
+Document whether ledger entries are append-only after posting and how reversals are represented.
+
+---
+
+## 11. Platform Activity Tables
+
+Create:
+
+### activity_logs
+
+Track relevant platform activity metadata, such as:
+
+- user_id
+- workspace_id where applicable
+- action
+- entity_type
+- entity_id
+- source
+- metadata
+- created_at
+
+Do not store passwords, access tokens or sensitive financial payloads in logs.
+
+### admin_logs
+
+Track:
+
+- admin_user_id
+- action
+- target_type
+- target_id
+- metadata
+- created_at
+
+Admin actions must be auditable.
+
+---
+
+## 12. Telegram Bot Infrastructure Tables
+
+### bot_updates
+
+Suggested fields:
+
+- id
+- telegram_update_id
+- telegram_user_id
+- update_type
+- processing_status
+- processed_at
+- created_at
+
+Requirements:
+
+- Prevent duplicate processing of the same Telegram update.
+- Use unique constraints for Telegram update identifiers.
+- Support failed and retryable processing states.
+
+### bot_events
+
+Track non-sensitive bot operational events:
+
+- id
+- telegram_user_id where applicable
+- event_type
+- status
+- metadata
+- created_at
+
+Do not store bot tokens or private message contents unnecessarily.
+
+---
+
+## 13. Financial Integrity Requirements
+
+Implement and document the following:
+
+### Account balances
+
+The authoritative account balance must be:
+
+Opening balance + SUM(account_entries.amount_minor)
+
+Do not create multiple independent authoritative balance values.
+
+If balance caching is considered, it must be treated as a rebuildable optimization, not the source of truth.
+
+### Transfers
+
+A transfer must create:
+
+1. One transfer transaction.
+2. One negative source-account ledger entry.
+3. One positive destination-account ledger entry.
+
+Both entries must be committed atomically.
+
+### Income and expenses
+
+An income transaction creates positive account movement.
+
+An expense transaction creates negative account movement.
+
+Income and expenses must remain separate from transfers in reporting.
+
+### Reversals
+
+Document a safe reversal approach.
+
+A posted transaction must not be silently deleted or have its financial effect silently rewritten.
+
+### Multi-currency
+
+Document:
+
+- Currency matching rules.
+- Account currency requirements.
+- Cross-currency transfer requirements.
+- Exchange-rate precision.
+- Rounding policy.
+
+Do not implement speculative advanced currency conversion features.
+
+---
+
+## 14. Database Constraints and Indexes
+
+Create appropriate:
+
+- Primary keys
+- Foreign keys
+- Unique constraints
+- Check constraints
+- Indexes
+- Referential deletion policies
+
+Pay particular attention to indexes for:
+
+- workspace_id
+- user_id
+- account_id
+- transaction_id
+- transaction_date
+- telegram_update_id
+- created_at
+
+Avoid unnecessary indexes that increase write costs.
+
+Review deletion behavior carefully. Financial history must not disappear through cascading deletion of parent records.
+
+---
+
+## 15. Row Level Security Preparation
+
+This task creates the tables and schema only.
+
+Prepare the schema so Task 05 can implement RLS.
+
+Enable RLS on user-data tables where appropriate.
+
+Do not invent permissive policies.
+
+Do not grant broad access to authenticated users.
+
+Do not expose financial records publicly.
+
+Task 05 will implement and test actual RLS policies.
+
+Document which tables are intended for authenticated user access and which require server-controlled access.
+
+---
+
+## 16. Migration Requirements
+
+Create ordered, version-controlled SQL migrations.
+
+Requirements:
+
+- Use descriptive migration names.
+- Keep migrations small and logically organized.
+- Include constraints and indexes.
+- Avoid destructive changes.
+- Ensure migrations are repeatable through the migration system's normal version tracking.
+- Do not edit previously applied migrations to disguise schema changes.
+
+Test migrations against a local database or another isolated development environment first when available.
+
+After reviewing the migration plan, apply migrations only to the intended development project.
+
+Never apply them to production.
+
+If the hosted development database contains unexpected objects or data, stop before applying changes and report the discrepancy.
+
+---
+
+## 17. Testing and Verification
+
+Verify:
+
+1. All expected tables exist.
+2. Foreign keys are valid.
+3. Unique constraints work.
+4. Monetary columns use BIGINT.
+5. Currency codes are stored correctly.
+6. Account entries use the documented sign convention.
+7. Transfer entries balance in the same currency.
+8. Invalid transaction types are rejected.
+9. Duplicate Telegram update IDs are rejected.
+10. Workspace relationships are consistent.
+11. RLS is enabled as planned.
+12. No permissive access policies were accidentally introduced.
+13. Existing web application build still works.
+
+Create basic SQL test scripts for important constraints and financial operations.
+
+Do not use real customer financial data.
+
+---
+
+## 18. Strict Execution Rules
+
+- Follow the approved Task 01 architecture.
+- Respect the Vercel Hobby-compatible and hosting-portable architecture.
+- Build only the initial product scope.
+- Do not create investment tables.
+- Do not create advanced budgeting tables.
+- Do not create savings-goal tables.
+- Do not implement authentication flows.
+- Do not implement onboarding.
+- Do not implement API endpoints.
+- Do not implement frontend pages.
+- Do not implement the Telegram bot.
+- Do not implement actual RLS access policies; that is Task 05.
+- Do not reset the database.
+- Do not delete existing data.
+- Do not modify production infrastructure.
+- Do not store secrets in SQL files.
+
+---
+
+## Completion Report
+
+Report:
+
+1. Tables created.
+2. Relationships established.
+3. Migration filenames.
+4. Constraints and indexes created.
+5. Financial integrity mechanisms.
+6. Currency and rounding decisions.
+7. RLS status.
+8. Migration application status.
+9. SQL verification results.
+10. Remaining issues.
+11. Confirmation that no production database was modified.
+DONE

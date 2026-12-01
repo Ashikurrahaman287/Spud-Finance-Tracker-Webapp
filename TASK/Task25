@@ -1,0 +1,617 @@
+# TASK 25 — Finance Tracker: Production Deployment, Monitoring, Backups & Official Launch
+
+## Role
+
+Act as a Senior DevOps Engineer, Cloud Infrastructure Architect, Database Administrator and Production Release Manager.
+
+Your responsibility is to prepare and deploy Finance Tracker into production using the approved architecture.
+
+This is the final development and deployment task.
+
+Prioritize security, reliability, recoverability, cost control and operational simplicity.
+
+Do not introduce unnecessary infrastructure.
+
+## 1. Mandatory Pre-Deployment Inspection
+
+Before changing anything, inspect:
+
+- Tasks 01–24 documentation.
+- Task 24 final audit report.
+- Git repository and current branch.
+- Latest commits.
+- Existing deployment configuration.
+- Supabase development project.
+- Database migration history.
+- RLS policies and database permissions.
+- Environment variable templates.
+- Next.js build configuration.
+- Telegram bot Docker configuration.
+- Authentication and credential setup.
+- Admin RBAC.
+- Monitoring and logging implementation.
+- Backup and recovery documentation.
+
+### Deployment approval gate
+
+Do not deploy until:
+
+1. Task 24 audit has been reviewed.
+2. No unresolved critical security issue exists.
+3. No unresolved high-risk financial-integrity issue exists.
+4. Telegram-only account provisioning is verified.
+5. Website login and account recovery are secure.
+6. RLS and authorization tests pass.
+7. Production credentials and infrastructure are ready.
+8. The user explicitly approves production deployment.
+
+If any requirement is missing, stop and report it.
+
+Do not bypass the approval gate.
+
+## 2. Production Infrastructure Architecture
+
+Use the approved architecture:
+
+- Next.js web application.
+- Supabase PostgreSQL and Auth.
+- Python + aiogram Telegram bot.
+- Docker-hosted Telegram bot.
+- Shared authenticated backend APIs.
+- GitHub repository.
+
+Target architecture:
+
+Web browser
+    |
+    v
+Production web application
+    |
+    v
+Authenticated backend APIs
+    |
+    v
+Supabase PostgreSQL
+
+Telegram users
+    |
+    v
+Official Telegram bot
+    |
+    v
+Trusted internal backend APIs
+    |
+    v
+Same Supabase PostgreSQL
+
+Admin users
+    |
+    v
+Protected admin dashboard
+    |
+    v
+Restricted admin APIs
+
+The website and Telegram bot must use the same production database and financial engine.
+
+Do not create a separate production financial database for the bot.
+
+## 3. Production and Development Separation
+
+Ensure development and production are completely separated.
+
+Use:
+
+- Separate Supabase development project.
+- Separate Supabase production project.
+- Separate environment variables.
+- Separate Telegram bot tokens where practical.
+- Separate internal service credentials.
+- Separate deployment environments.
+
+Never accidentally connect the development deployment to the production database or the production deployment to the development database.
+
+Verify every connection before applying migrations.
+
+Do not copy development financial records into production.
+
+## 4. Production Supabase Configuration
+
+Prepare the production Supabase project.
+
+Verify:
+
+- Correct project region.
+- PostgreSQL availability.
+- Supabase Auth configuration.
+- Production site URL.
+- Redirect URLs.
+- Allowed authentication settings.
+- RLS enabled.
+- Required database functions.
+- Required database extensions.
+- Database grants.
+- Production migration history.
+
+### Migration process
+
+1. Review all pending migrations.
+2. Check migration order.
+3. Verify that migrations have already passed in development.
+4. Back up production if applicable.
+5. Apply migrations using the approved migration process.
+6. Verify schema and RLS afterward.
+
+Never use an unrestricted database reset against production.
+
+Never delete production tables or financial records to resolve a migration problem.
+
+Do not rewrite migration history.
+
+Document the exact migration versions applied.
+
+## 5. Production Web Deployment
+
+Deploy the Next.js application using the approved hosting provider.
+
+The default target may be Vercel if the selected plan permits the intended commercial use.
+
+Important:
+
+Vercel Hobby is restricted to personal, non-commercial use. Finance Tracker must not be operated as a commercial public SaaS on Hobby.
+
+Use an eligible commercial hosting plan, such as Vercel Pro, or a suitable VPS deployment if commercial production is intended.
+
+Keep the application portable.
+
+### Deployment requirements
+
+- Connect the correct GitHub repository.
+- Select the correct production branch.
+- Configure the correct root directory.
+- Configure the build command.
+- Configure the output settings if necessary.
+- Configure production environment variables.
+- Verify Node.js version.
+- Verify package manager and lockfile.
+- Verify Next.js production build.
+- Configure production domain.
+- Enable HTTPS.
+- Verify redirects and canonical URLs.
+
+Do not create a duplicate Vercel project if an appropriate project already exists.
+
+Do not overwrite unrelated deployments.
+
+## 6. Production Environment Variables
+
+Prepare a production environment-variable checklist.
+
+Examples may include:
+
+### Web application
+
+- NEXT_PUBLIC_SUPABASE_URL
+- NEXT_PUBLIC_SUPABASE_ANON_KEY or approved publishable key
+- SUPABASE_SECRET_KEY or approved server-only service credential
+- BOT_INTERNAL_API_SECRET
+- Other required server-side secrets identified by the actual implementation.
+
+### Telegram bot
+
+- TELEGRAM_BOT_TOKEN
+- BACKEND_API_BASE_URL
+- BOT_INTERNAL_API_SECRET
+- BOT_ENVIRONMENT=production
+- LOG_LEVEL=INFO
+- REQUEST_TIMEOUT_SECONDS=10
+
+Use the actual variable names defined in the repository.
+
+Rules:
+
+- Never commit secrets.
+- Never place secret credentials in NEXT_PUBLIC variables.
+- Never expose the Supabase service-role or secret key to browser code.
+- Never print secret values in deployment logs.
+- Never send bot tokens in public messages.
+- Keep development and production credentials separate.
+
+The operator must enter secrets through the relevant provider's secure environment settings.
+
+Do not request or print credentials in the completion report.
+
+## 7. Telegram Bot VPS Deployment
+
+Deploy the Python bot using Docker on a suitable VPS.
+
+Inspect available server resources before selecting deployment settings.
+
+### Requirements
+
+- Docker installed.
+- Docker Compose available.
+- Non-root container user.
+- Production environment file stored securely outside Git.
+- Correct Telegram bot token.
+- Correct production backend URL.
+- Correct internal service authentication.
+- Restart policy configured.
+- Health check configured.
+- Graceful shutdown enabled.
+- Structured logs.
+- Dependency versions pinned.
+- No unnecessary exposed ports.
+
+Use long polling if that is the approved implementation.
+
+Ensure only one active polling instance uses the production bot token.
+
+Do not deploy multiple competing polling containers.
+
+### Verify
+
+- Container starts.
+- Bot connects to Telegram.
+- `/start` responds.
+- `/help` responds.
+- Existing account authentication works.
+- A test transaction can be created.
+- The transaction appears on the website.
+- A website-created transaction appears through the bot.
+- Restart does not create duplicate transactions.
+
+Use a dedicated test account and clearly identified test records.
+
+## 8. Domain, DNS and HTTPS
+
+Configure the approved production domain.
+
+Verify:
+
+- DNS records.
+- Domain ownership.
+- SSL certificate.
+- HTTPS.
+- Redirects.
+- Authentication callback URLs.
+- Supabase allowed redirect URLs.
+- Cookie security.
+- Correct production base URLs.
+
+Do not change unrelated DNS records.
+
+If Cloudflare is used, review proxy and DNS configuration against the selected hosting provider's current requirements.
+
+Do not assume that every hosting provider supports every proxy configuration.
+
+## 9. Production Monitoring
+
+Implement or configure practical monitoring.
+
+### Website
+
+Monitor:
+
+- Availability.
+- HTTP errors.
+- API errors.
+- Build and deployment failures.
+- Authentication failures.
+- Server-side exceptions.
+- Response times.
+
+### Telegram bot
+
+Monitor:
+
+- Container status.
+- Bot heartbeat.
+- Telegram connectivity.
+- Backend connectivity.
+- Failed updates.
+- Processing latency.
+- Unexpected restarts.
+
+### Database
+
+Monitor:
+
+- Connection availability.
+- Query performance.
+- Database resource usage.
+- Storage usage.
+- Authentication failures.
+- Migration status.
+- Backup status.
+
+### Alerts
+
+Configure alerts for meaningful events:
+
+- Website unavailable.
+- Bot offline.
+- Repeated backend errors.
+- Database connection failures.
+- Failed backups.
+- Unusual authentication failures.
+- Critical application errors.
+
+Do not send financial transaction descriptions or sensitive personal data to monitoring services.
+
+## 10. Production Logging and Audit
+
+Verify structured logging.
+
+Include:
+
+- Timestamp.
+- Environment.
+- Request ID.
+- Operation type.
+- Success/failure.
+- Error category.
+- Processing duration.
+
+Exclude:
+
+- Passwords.
+- Authentication tokens.
+- Telegram bot tokens.
+- Service credentials.
+- Full private transaction descriptions.
+- Unnecessary personal information.
+
+Keep financial audit records in the protected database system.
+
+Avoid relying on ephemeral serverless logs as the only source of critical audit history.
+
+## 11. Backup and Recovery
+
+Prepare a reliable backup strategy using the actual capabilities of the selected Supabase plan.
+
+Document:
+
+- Automated backup availability.
+- Backup frequency.
+- Retention.
+- Point-in-time recovery availability, if supported.
+- Manual export procedure.
+- Database restoration process.
+- Recovery verification.
+- Recovery time objective.
+- Recovery point objective.
+
+Do not assume that all backup or point-in-time recovery features are available on the Free plan.
+
+### Restore testing
+
+Perform a restore test in a separate safe environment.
+
+Verify:
+
+- Database schema.
+- Financial records.
+- Ledger consistency.
+- User relationships.
+- Telegram account relationships.
+- RLS policies.
+- Database functions.
+- Migration compatibility.
+
+Never test restoration by overwriting production.
+
+Document the exact recovery procedure.
+
+## 12. Production Security Verification
+
+After deployment, re-test:
+
+- Anonymous access.
+- User A/User B isolation.
+- RLS.
+- Website login.
+- Admin access.
+- Support access.
+- Super-admin access.
+- Internal bot authentication.
+- Rate limiting.
+- Session handling.
+- HTTPS.
+- Secret exposure.
+- Unauthorized API calls.
+
+Verify that account creation remains exclusive to the official Telegram bot.
+
+Verify that admin users cannot create ordinary accounts.
+
+Verify that no temporary testing bypass remains enabled.
+
+## 13. Production Smoke Testing
+
+Use a dedicated test account.
+
+Execute the following sequence:
+
+1. Start the production Telegram bot.
+2. Create a test account through the official bot.
+3. Complete the approved credential setup.
+4. Log in through the website.
+5. Create a financial account.
+6. Add a test income.
+7. Add a test expense.
+8. Create a transfer.
+9. Verify account balances.
+10. Verify transaction history.
+11. Verify dashboard totals.
+12. Check the same data through Telegram.
+13. Generate a financial summary.
+14. Verify admin dashboard aggregate statistics.
+15. Verify unauthorized users cannot access admin routes.
+16. Restart the bot.
+17. Confirm that existing records remain correct.
+18. Verify no duplicate transaction was created.
+
+Clearly label all test records.
+
+Remove test data only through the approved application-level deletion or reversal workflow, where safe and appropriate.
+
+Never delete production records directly using SQL just to clean up a test.
+
+## 14. Cost and Resource Control
+
+Keep infrastructure simple.
+
+Review:
+
+- Supabase plan and resource limits.
+- Web hosting plan.
+- VPS monthly cost.
+- Domain renewal.
+- Monitoring costs.
+- Backup costs.
+- Database storage.
+- Bandwidth.
+- Serverless function usage.
+
+Do not introduce Redis, Kafka, Kubernetes, paid monitoring platforms or other infrastructure unless justified.
+
+Provide an estimated monthly infrastructure cost using actual selected plans and current pricing.
+
+Clearly identify estimates and any variable usage charges.
+
+## 15. Production Documentation
+
+Create or update:
+
+docs/30-production-deployment-guide.md
+docs/31-production-environment-variables.md
+docs/32-monitoring-and-alerting.md
+docs/33-backup-and-disaster-recovery.md
+docs/34-production-operations-runbook.md
+
+Document:
+
+- Hosting architecture.
+- Domain setup.
+- Environment variables by name, never secret values.
+- Deployment procedure.
+- Migration procedure.
+- Bot restart procedure.
+- Monitoring.
+- Incident response.
+- Backup procedure.
+- Restore procedure.
+- Rollback procedure.
+- Credential rotation.
+- Recovery contacts/ownership responsibilities.
+
+## 16. Rollback Strategy
+
+Document how to recover from:
+
+- Failed web deployment.
+- Failed database migration.
+- Bot deployment failure.
+- Broken authentication.
+- Database connectivity failure.
+- Incorrect environment configuration.
+
+Prefer application rollback for code issues.
+
+Database rollback must not destroy or silently rewrite financial history.
+
+For irreversible schema changes, provide a forward-fix strategy.
+
+## 17. Final Launch Report
+
+Create:
+
+docs/35-production-launch-report.md
+
+Include:
+
+### Deployment
+
+- Production web URL.
+- Production API health.
+- Production Supabase project reference (non-secret).
+- Production bot status.
+- Domain and HTTPS status.
+- Git commit deployed.
+
+### Verification
+
+- Authentication.
+- Telegram-only account provisioning.
+- Financial engine.
+- Ledger.
+- Transfers.
+- Dashboard.
+- Admin RBAC.
+- RLS.
+- Bot connectivity.
+- Monitoring.
+- Backups.
+- Restore test.
+
+### Operations
+
+- Hosting provider and plan.
+- VPS specifications.
+- Estimated monthly cost.
+- Backup frequency and retention.
+- Monitoring configuration.
+- Recovery instructions.
+
+### Remaining risks
+
+List every known limitation.
+
+Do not claim a feature is operational unless it has been tested.
+
+## 18. Strict Rules
+
+- Do not expose credentials.
+- Do not create alternative account registration.
+- Do not disable RLS.
+- Do not bypass authentication.
+- Do not use production service-role keys in the browser.
+- Do not deploy the bot as a long-running Vercel function.
+- Do not deploy commercial production on Vercel Hobby.
+- Do not delete financial records to fix deployment problems.
+- Do not perform destructive production migrations.
+- Do not silently alter ledger history.
+- Do not add investments, advanced budgets, savings goals, recurring transactions or automatic currency conversion.
+- Do not make unapproved infrastructure purchases.
+
+## 19. Final Completion Report
+
+Report:
+
+1. Hosting provider and plan.
+2. Production website URL.
+3. Production deployment commit.
+4. Supabase production configuration status.
+5. Migration status.
+6. Domain and HTTPS status.
+7. Telegram VPS deployment status.
+8. Bot smoke-test results.
+9. Website smoke-test results.
+10. Authentication and RLS verification.
+11. Monitoring and alerting status.
+12. Backup and restore verification.
+13. Monthly infrastructure cost estimate.
+14. Remaining risks.
+15. Documentation created.
+16. Final launch status.
+
+Use one of:
+
+- NOT DEPLOYED — approval or prerequisites missing.
+- DEPLOYED — verification incomplete.
+- PRODUCTION VERIFIED — required launch checks passed.
+
+Stop after Task 25 and provide the final report.
+
+DONE

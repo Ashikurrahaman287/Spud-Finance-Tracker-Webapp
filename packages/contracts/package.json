@@ -2,5 +2,6 @@
   "name": "@finance-tracker/contracts",
   "version": "0.1.0",
   "private": true,
-  "description": "Foundation for shared TypeScript API contracts"
+  "description": "Foundation for shared TypeScript API contracts",
+  "exports": "./src/api.ts"
 }

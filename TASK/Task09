@@ -1,0 +1,460 @@
+# TASK 09 — Finance Tracker: Central Backend API Architecture, Validation & Error Handling
+
+## Role
+
+Act as a Senior Backend Architect and API Security Engineer specializing in Next.js, TypeScript, Supabase PostgreSQL, and Python service integrations.
+
+Build the central backend API foundation for our Finance Tracker SaaS.
+
+Follow the approved architecture and completed Tasks 01–08.
+
+## 1. Core Architectural Rules
+
+Our architecture:
+
+- Web application: Next.js + TypeScript.
+- Backend: Next.js Route Handlers and server-side service modules.
+- Database: Supabase PostgreSQL.
+- Authentication: Supabase Auth.
+- Telegram bot: Python + aiogram, Docker-hosted separately.
+- Shared contracts: packages/contracts.
+- Database migrations: supabase/migrations.
+
+Supabase PostgreSQL is the single source of truth.
+
+The web application and Telegram bot must use the same backend business rules.
+
+Do not introduce unnecessary infrastructure.
+
+Avoid Express, Redis, Kafka, Kubernetes and additional microservices unless a documented technical requirement justifies them.
+
+## 2. Mandatory Pre-Implementation Inspection
+
+Inspect:
+
+1. Tasks 01–08 documentation.
+2. Existing repository structure.
+3. Current Next.js version.
+4. Existing API routes.
+5. Supabase server and browser clients.
+6. Authentication and session handling.
+7. RLS policies.
+8. Database migrations.
+9. Financial schema.
+10. packages/contracts.
+11. Telegram provisioning architecture.
+12. Environment configuration.
+
+Identify missing or conflicting implementations.
+
+If Task 08's trusted bot communication design is incomplete, do not invent an alternative authentication system. Document the dependency and implement only independent API foundations.
+
+## 3. API Architecture
+
+Organize backend code into clear layers:
+
+### Route handlers
+
+Responsibilities:
+
+- Receive HTTP requests.
+- Parse input.
+- Authenticate callers.
+- Call appropriate service modules.
+- Return standardized responses.
+
+### Validation layer
+
+Responsibilities:
+
+- Validate request bodies.
+- Validate query parameters.
+- Validate identifiers.
+- Validate dates and amounts.
+- Reject unexpected or malformed input.
+
+### Authentication and authorization layer
+
+Responsibilities:
+
+- Resolve authenticated users.
+- Validate trusted service requests.
+- Verify workspace membership.
+- Enforce permissions.
+
+### Service layer
+
+Responsibilities:
+
+- Execute business operations.
+- Apply financial business rules.
+- Coordinate database operations.
+- Handle idempotency.
+- Return structured results.
+
+### Database layer
+
+Responsibilities:
+
+- Use approved Supabase clients.
+- Respect RLS.
+- Execute narrowly authorized database functions where required.
+- Prevent unauthorized writes.
+
+Do not put financial business logic directly inside React components or route handlers.
+
+## 4. API Response Standard
+
+Establish a consistent response format.
+
+Successful response example:
+
+{
+  "success": true,
+  "data": {},
+  "meta": {
+    "request_id": "example-request-id"
+  }
+}
+
+Error response example:
+
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "The submitted information is invalid",
+    "details": {}
+  },
+  "meta": {
+    "request_id": "example-request-id"
+  }
+}
+
+Requirements:
+
+- Stable error codes.
+- Appropriate HTTP status codes.
+- Safe error messages.
+- No stack traces in production responses.
+- No database credentials or internal secrets in responses.
+- Request IDs for troubleshooting.
+
+Do not expose sensitive database errors directly to users.
+
+## 5. Input Validation
+
+Use a consistent TypeScript validation library, preferably Zod if compatible with the existing project.
+
+Validate:
+
+- Request body.
+- Query parameters.
+- Route parameters.
+- UUIDs.
+- Currency codes.
+- Amounts.
+- Dates.
+- Timezones.
+- Pagination.
+- Sorting.
+- Text length.
+- Enum values.
+
+Requirements:
+
+- Reject unexpected fields where appropriate.
+- Never trust frontend validation alone.
+- Prevent SQL injection through parameterized queries and safe database APIs.
+- Prevent oversized request bodies.
+- Normalize inputs where appropriate.
+- Reject non-finite or unsafe monetary numbers.
+
+All financial amounts must use integer minor units, not floating-point calculations.
+
+## 6. Authentication and Authorization
+
+Implement reusable authentication helpers.
+
+Support two distinct caller types:
+
+### A. Normal application user
+
+Authenticate through a verified Supabase session.
+
+Obtain the user UUID from the authenticated server-side session.
+
+Never trust:
+
+- user_id from request bodies.
+- user_id from query parameters.
+- workspace ownership from the frontend.
+- client-side role values.
+- localStorage identity.
+
+Verify workspace membership and permissions before operations.
+
+### B. Trusted internal service
+
+Prepare the architecture for the future Telegram bot.
+
+Requirements:
+
+- Use the trusted server-to-server authentication design from Task 08.
+- Never accept unauthenticated bot requests.
+- Do not expose bot credentials in the frontend.
+- Do not create a public account-provisioning endpoint.
+- Do not use arbitrary client-supplied Telegram IDs.
+
+Admin authentication will be handled in Task 22.
+
+## 7. API Route Organization
+
+Prepare a versioned API structure.
+
+Suggested foundation:
+
+/api/v1/health
+/api/v1/me
+/api/v1/profile
+/api/v1/settings
+/api/v1/workspaces
+/api/v1/accounts
+/api/v1/transactions
+/api/v1/reports
+
+For trusted internal operations, use a separate protected route namespace, for example:
+
+/api/internal/v1/telegram
+
+Only create endpoints appropriate to the completed tasks.
+
+Important:
+
+- Do not expose unfinished financial operations as functional public endpoints.
+- Do not implement transaction creation in this task.
+- Do not expose account provisioning publicly.
+- Do not add routes that bypass Task 05 RLS.
+
+Create health endpoints that reveal no secrets, database credentials or sensitive infrastructure information.
+
+## 8. Shared API Contracts
+
+Use packages/contracts for shared API definitions.
+
+Requirements:
+
+- Define request and response types.
+- Define common error codes.
+- Define pagination contracts.
+- Define authentication-related contracts.
+- Keep contracts compatible with the future Python bot.
+
+Because Python cannot directly import TypeScript source, document a safe contract-sharing approach.
+
+JSON Schema or documented OpenAPI-compatible specifications are acceptable.
+
+Avoid duplicating business logic across TypeScript and Python.
+
+## 9. Error Handling
+
+Implement centralized error handling.
+
+Support:
+
+- Validation errors.
+- Authentication errors.
+- Authorization errors.
+- Not-found errors.
+- Conflict errors.
+- Rate-limit errors.
+- Database errors.
+- Unexpected server errors.
+
+Requirements:
+
+- Return correct HTTP status codes.
+- Provide stable error codes.
+- Log diagnostic details server-side.
+- Avoid exposing sensitive data.
+- Handle expired sessions.
+- Handle Supabase connectivity failures.
+- Handle unexpected errors without crashing the application.
+
+Do not silently swallow errors.
+
+## 10. Rate Limiting
+
+Design rate limiting for:
+
+- Login-related endpoints.
+- Password recovery.
+- Pairing-token operations.
+- Trusted internal bot operations.
+- Sensitive write operations.
+
+Use a solution compatible with the current deployment architecture.
+
+Do not assume in-memory counters are reliable across serverless instances.
+
+If distributed rate limiting requires an external service or paid product, document the limitation and implement a safe interface without adding an unnecessary dependency.
+
+## 11. Idempotency Foundation
+
+Prepare reusable idempotency support for future financial operations.
+
+Requirements:
+
+- Accept an idempotency key for eligible write operations.
+- Scope keys to the authenticated user or trusted service.
+- Prevent duplicate processing.
+- Persist operation results where necessary.
+- Define expiration and conflict behavior.
+- Support Telegram update IDs for future bot requests.
+
+Do not build the complete financial idempotency engine here. Task 10 will implement financial consistency and transaction-specific protections.
+
+## 12. Logging and Request Tracing
+
+Implement structured logging.
+
+Record:
+
+- Request ID.
+- Timestamp.
+- Route.
+- HTTP method.
+- Response status.
+- Duration.
+- Safe error code.
+- Caller category.
+
+Do not log:
+
+- Passwords.
+- Access tokens.
+- Refresh tokens.
+- Bot tokens.
+- Service-role keys.
+- Pairing tokens.
+- Full sensitive financial payloads.
+
+Avoid logging complete request bodies by default.
+
+## 13. Security Requirements
+
+- Validate all incoming requests.
+- Enforce authorization server-side.
+- Preserve RLS.
+- Use secure HTTP response handling.
+- Avoid open redirects.
+- Avoid leaking internal exceptions.
+- Protect internal routes.
+- Prevent privilege escalation.
+- Keep all secrets server-side.
+- Use safe CORS configuration if cross-origin access is needed.
+- Apply request-size limits.
+- Prevent replay where appropriate.
+
+Do not create broad RLS bypasses for convenience.
+
+## 14. Vercel Compatibility
+
+The backend must remain compatible with Vercel Hobby's technical constraints for personal development and testing.
+
+Requirements:
+
+- Request-driven execution.
+- No persistent background workers.
+- No long-running processes.
+- No dependence on local persistent filesystem storage.
+- No unnecessary paid Vercel services.
+- Keep the backend portable to VPS hosting.
+
+Remember: Vercel Hobby is restricted to personal/non-commercial use. Commercial production requires an appropriate hosting plan or another suitable host.
+
+## 15. Testing
+
+Test:
+
+1. Valid API request.
+2. Invalid JSON.
+3. Invalid request body.
+4. Missing authentication.
+5. Invalid session.
+6. Unauthorized workspace access.
+7. Unknown route.
+8. Database failure handling.
+9. Rate-limit behavior.
+10. Request ID generation.
+11. Sensitive information redaction.
+12. Internal route authentication.
+13. No public account-provisioning endpoint.
+14. No public registration endpoint.
+15. Existing RLS policies remain enforced.
+
+Use isolated development data.
+
+Do not modify production services.
+
+## 16. Documentation
+
+Create:
+
+docs/14-backend-api-architecture.md
+
+Include:
+
+- API architecture.
+- Route organization.
+- Authentication helpers.
+- Authorization model.
+- Validation standards.
+- Response formats.
+- Error codes.
+- Rate-limiting design.
+- Idempotency design.
+- Logging standards.
+- Shared contract strategy.
+- Telegram integration requirements.
+- Hosting limitations.
+
+## 17. Strict Execution Rules
+
+Do not:
+
+- Build financial account management.
+- Implement income or expense creation.
+- Implement transfers.
+- Implement financial reports.
+- Build the Telegram bot.
+- Implement admin functionality.
+- Add public registration.
+- Add Google signup.
+- Add email signup.
+- Introduce unnecessary infrastructure.
+- Disable RLS.
+- Deploy to production.
+
+## Completion Report
+
+Report:
+
+1. Backend directory structure.
+2. API architecture.
+3. Authentication helpers.
+4. Authorization helpers.
+5. Validation implementation.
+6. Error-handling implementation.
+7. Shared contracts.
+8. Rate-limiting design.
+9. Idempotency foundation.
+10. Logging and request tracing.
+11. Security tests.
+12. Documentation created.
+13. Known limitations.
+14. Confirmation that Telegram remains the only account-creation channel.
+15. Confirmation that production services were not modified.
+
+DONE
+

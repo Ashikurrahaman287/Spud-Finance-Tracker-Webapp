@@ -1,0 +1,372 @@
+# TASK 06 — Finance Tracker: Authentication, Registration & Account Recovery
+
+## Role
+
+Act as a Senior Authentication Engineer and Next.js/Supabase Security Specialist.
+
+Implement a secure, production-quality authentication system for our Finance Tracker SaaS.
+
+Follow the approved architecture and completed Tasks 01–05.
+
+Authentication must work with our multi-tenant database architecture and must remain compatible with the future Telegram bot.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before coding:
+
+1. Inspect the existing Next.js project.
+2. Review Supabase configuration.
+3. Review environment variables.
+4. Review Task 04 database migrations.
+5. Review Task 05 RLS policies.
+6. Review current Supabase SDK dependencies.
+7. Check existing authentication-related code.
+8. Identify any database triggers that create profiles automatically.
+
+Do not assume profile creation behavior.
+
+Do not create duplicate authentication triggers or conflicting profile creation mechanisms.
+
+If the previous tasks are incomplete or the security architecture is unsafe, report the issue before proceeding.
+
+## 2. Authentication Provider
+
+Use Supabase Auth.
+
+Initial supported methods:
+
+- Email and password registration.
+- Email and password login.
+- Email verification.
+- Password recovery.
+- Logout.
+
+Use the current recommended Supabase authentication libraries and Next.js integration patterns.
+
+Do not implement a custom password storage system.
+
+Never store plaintext passwords.
+
+Never manually store password hashes.
+
+## 3. Registration Page
+
+Create:
+
+`/register`
+
+Requirements:
+
+- Full name
+- Email
+- Password
+- Confirm password
+- Password visibility toggle
+- Password validation
+- Loading state
+- Clear success and error messages
+- Link to login
+
+Validation:
+
+- Validate email format.
+- Require a sufficiently strong password.
+- Ensure passwords match.
+- Prevent accidental duplicate submissions.
+- Do not expose whether arbitrary email addresses already have accounts through detailed error messages.
+
+On successful registration:
+
+1. Create the Supabase Auth user.
+2. Store the full name as appropriate user metadata.
+3. Follow the approved profile creation architecture.
+4. Send the verification email.
+5. Inform the user that email verification is required.
+
+Do not create a default workspace in this task. That belongs to Task 07.
+
+If email verification is enabled and no session is issued, do not pretend the user is authenticated.
+
+## 4. Login Page
+
+Create:
+
+`/login`
+
+Requirements:
+
+- Email
+- Password
+- Show/hide password
+- Remember-session behavior using secure Supabase session handling
+- Forgot password link
+- Registration link
+- Loading state
+- Friendly error messages
+
+After successful authentication:
+
+- Validate the session server-side.
+- Redirect authenticated users to the appropriate application entry point.
+- Do not trust a user-supplied redirect URL.
+- Prevent open redirects.
+
+## 5. Email Verification
+
+Create:
+
+`/auth/callback`
+
+Implement the current recommended Supabase email confirmation flow.
+
+Requirements:
+
+- Validate verification tokens or authorization codes securely.
+- Exchange the code through the supported Supabase API.
+- Handle expired links.
+- Handle invalid links.
+- Avoid leaking tokens into logs.
+- Redirect successfully verified users to the next onboarding stage.
+- Provide a way to request another verification email where appropriate.
+- Do not create an infinite redirect loop.
+
+Respect the configured Supabase authentication redirect URLs.
+
+## 6. Password Recovery
+
+Create:
+
+`/forgot-password`
+
+Allow a user to request a password recovery email.
+
+Create:
+
+`/reset-password`
+
+Requirements:
+
+- Use the official Supabase password recovery flow.
+- Validate recovery sessions.
+- Allow the user to enter and confirm a new password.
+- Reject invalid or expired recovery links.
+- Provide clear feedback.
+- Avoid exposing account existence through the response.
+- Do not store recovery tokens in application tables.
+- Do not create custom insecure password reset tokens.
+
+Review session invalidation behavior after password changes and document any limitations.
+
+## 7. Logout
+
+Implement secure logout.
+
+Requirements:
+
+- Invalidate the appropriate Supabase session.
+- Clear authentication cookies through supported SDK methods.
+- Redirect to the login page or public landing page.
+- Handle logout errors safely.
+- Do not rely on frontend-only state clearing.
+
+## 8. Protected Routes
+
+Protect authenticated application routes.
+
+For now, prepare:
+
+- `/dashboard`
+- `/accounts`
+- `/transactions`
+- `/settings`
+
+These can contain simple placeholder pages.
+
+Requirements:
+
+- Unauthenticated visitors must be redirected to login.
+- Authenticated users must not be redirected unnecessarily.
+- Validate sessions server-side.
+- Avoid trusting localStorage for authentication.
+- Use the currently recommended Next.js/Supabase session-refresh architecture.
+- Ensure cookie-based session handling is secure.
+- Avoid deprecated middleware patterns if current Next.js documentation recommends a newer approach.
+
+Do not build the actual dashboard or account-management functionality yet.
+
+## 9. Supabase Client Architecture
+
+Separate:
+
+- Browser Supabase client.
+- Server Supabase client.
+- Session refresh/proxy integration according to current Next.js recommendations.
+
+Requirements:
+
+- Use publishable keys in browser-safe configuration.
+- Keep secret/service-role keys server-only.
+- Never expose server secrets through NEXT_PUBLIC_ variables.
+- Keep authentication and database authorization separate.
+- Never use service-role access as a shortcut for normal user requests.
+
+## 10. Account Identity Rules
+
+Use the Supabase Auth user UUID as the permanent internal identity.
+
+The authenticated user ID must be obtained from a verified Supabase session.
+
+Never trust:
+- User IDs sent from forms.
+- URL parameters as identity.
+- LocalStorage user IDs.
+- Telegram usernames.
+- Client-editable role metadata.
+
+Profile creation must follow the architecture established in Task 04.
+
+If profile creation is handled by a database trigger, ensure the trigger is safe and does not create duplicate profiles.
+
+If profile creation is handled by the application, make the operation idempotent.
+
+## 11. Telegram Compatibility
+
+The system will later support Telegram-linked accounts.
+
+Prepare the architecture so that:
+
+- A web-registered user can link Telegram later.
+- A Telegram-created user can use the web application through the same identity system, subject to the approved account provisioning design.
+- One Telegram numeric ID cannot be linked to multiple accounts.
+- Telegram usernames are not used as authentication identifiers.
+- Telegram linking does not bypass Supabase authentication.
+
+Do not implement the Telegram bot or account-linking workflow yet.
+
+Do not assume Supabase Auth supports arbitrary username/password login natively.
+
+## 12. Authentication UI Design
+
+Create a clean, modern SaaS authentication experience.
+
+Requirements:
+
+- Responsive desktop and mobile layouts.
+- Consistent typography.
+- Clear form labels.
+- Accessible inputs.
+- Visible validation states.
+- Loading indicators.
+- Professional error and success messages.
+- Consistent branding.
+- No unnecessary animations.
+
+Avoid building the full dashboard design in this task.
+
+## 13. Vercel Hobby Compatibility
+
+Maintain compatibility with Vercel Hobby's technical limits for development and personal testing.
+
+Requirements:
+
+- Use request-driven Next.js functionality.
+- Do not introduce persistent background processes.
+- Do not rely on paid Vercel services.
+- Keep authentication requests efficient.
+- Use Supabase for identity and sessions.
+- Keep hosting portable for a future VPS deployment or Vercel Pro upgrade.
+
+Remember that Vercel Hobby's terms restrict commercial use.
+
+## 14. Environment Configuration
+
+Document the required environment variables.
+
+Ensure:
+
+- Real credentials remain in ignored local environment files.
+- No secrets enter Git.
+- No secrets are exposed to browser code.
+- Redirect URLs are configurable.
+- Development and production URLs are kept separate.
+
+Do not invent a production domain.
+
+## 15. Testing
+
+Test:
+
+1. Successful registration.
+2. Invalid email rejection.
+3. Weak password rejection.
+4. Password mismatch rejection.
+5. Email verification.
+6. Expired verification link.
+7. Successful login.
+8. Incorrect password.
+9. Password recovery request.
+10. Successful password reset.
+11. Expired recovery link.
+12. Successful logout.
+13. Protected route redirects.
+14. Authenticated route access.
+15. Session persistence.
+16. Cross-user isolation remains enforced by RLS.
+
+Use test accounts only.
+
+Do not weaken RLS to make authentication tests pass.
+
+## 16. Documentation
+
+Create:
+
+`docs/11-authentication-implementation.md`
+
+Document:
+
+- Authentication architecture.
+- Supabase configuration.
+- Registration flow.
+- Login flow.
+- Email verification.
+- Password recovery.
+- Session management.
+- Protected routes.
+- Environment variables.
+- Telegram compatibility.
+- Known limitations.
+
+## 17. Strict Execution Rules
+
+- Do not build the financial dashboard.
+- Do not create financial transactions.
+- Do not create financial accounts.
+- Do not implement Telegram bot functionality.
+- Do not implement admin functionality.
+- Do not create default workspaces.
+- Do not bypass RLS.
+- Do not expose service-role credentials.
+- Do not store passwords manually.
+- Do not introduce unnecessary packages.
+- Do not deploy the application.
+- Do not modify production services.
+
+## Completion Report
+
+Report:
+
+1. Authentication routes created.
+2. Supabase authentication methods configured.
+3. Registration and verification results.
+4. Login and logout results.
+5. Password recovery test results.
+6. Protected routes implemented.
+7. Session architecture.
+8. Security verification results.
+9. Environment configuration changes.
+10. Remaining manual Supabase Dashboard configuration.
+11. Confirmation that no production services were modified.
+
+DONE
+

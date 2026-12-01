@@ -5,6 +5,13 @@ description = "Independent Telegram bot service for Finance Tracker"
 requires-python = ">=3.12"
 dependencies = [
     "aiogram>=3.25,<4",
+    "httpx>=0.28,<1",
+    "pydantic-settings>=2.12,<3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9,<10",
 ]
 
 [build-system]

@@ -1,0 +1,232 @@
+# TASK 03 — Supabase Infrastructure & Environment Configuration
+
+## Role
+
+Act as a Senior Backend Infrastructure Engineer and Supabase Specialist.
+
+Your responsibility is to configure the Supabase infrastructure for our new Finance Tracker SaaS.
+
+Follow the approved architecture and the completed Task 02 repository structure.
+
+## 1. Project Inspection
+
+Before making changes:
+
+- Inspect the existing repository.
+- Review Task 01 architecture documents.
+- Review Task 02 configuration.
+- Identify existing dependencies and environment files.
+- Check whether Supabase CLI is already installed.
+- Check whether Docker is available.
+- Identify any existing Supabase configuration.
+
+Do not overwrite existing working configuration without understanding it.
+
+Provide a short inspection report before making changes.
+
+## 2. Supabase Development Project
+
+We will use one hosted Supabase development project initially.
+
+The project will use:
+
+- Supabase PostgreSQL
+- Supabase Auth infrastructure
+- Supabase project API
+- Supabase Storage infrastructure, if needed later
+
+Do not create a production project yet.
+
+Do not create database tables or modify database schema.
+
+The developer will manually create the hosted project through the Supabase Dashboard.
+
+If dashboard access is unavailable, provide exact setup instructions rather than inventing project details.
+
+## 3. Supabase CLI
+
+Initialize Supabase CLI configuration in the repository.
+
+Requirements:
+
+- Use the official Supabase CLI.
+- Create `supabase/config.toml` where appropriate.
+- Configure project linking.
+- Keep migrations directory ready for Task 04.
+- Document the commands required for local development.
+- Document how to link the hosted development project.
+
+Do not commit access tokens or database passwords.
+
+Do not run database migrations.
+
+Do not reset or overwrite any hosted database.
+
+## 4. Environment Variables
+
+Prepare secure environment variable configuration.
+
+Web application variables:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` or the currently recommended publishable-key equivalent
+- Server-only Supabase secret key where needed in future tasks
+
+Bot variables:
+
+- Supabase URL if required by the selected architecture
+- Internal backend API URL
+- Internal API authentication secret
+- Telegram bot token placeholder
+
+Do not create real credentials.
+
+Use the current recommended Supabase key terminology and document the difference between publishable and secret keys.
+
+Important security requirements:
+
+- Publishable keys may be used in browser code with proper RLS.
+- Secret/service-role keys must remain server-side.
+- Never expose secret keys through `NEXT_PUBLIC_` variables.
+- Never commit `.env.local`.
+- Never put real credentials into README files or source code.
+- Never print secrets in terminal output or completion reports.
+
+Create appropriate environment templates without real values.
+
+## 5. Supabase JavaScript SDK
+
+Prepare the web application to use the official Supabase JavaScript SDK.
+
+Install only necessary dependencies.
+
+Do not implement:
+- Registration
+- Login
+- Authentication callbacks
+- User profiles
+- Database queries
+- Business logic
+
+Those belong to later tasks.
+
+You may prepare minimal configuration validation, but do not create unnecessary abstraction layers.
+
+## 6. Local Development Configuration
+
+Document two possible development workflows:
+
+A. Hosted Supabase development project:
+- Next.js runs locally.
+- Database and Auth use the hosted development project.
+
+B. Local Supabase:
+- Docker-based local Supabase environment.
+- Local PostgreSQL and Supabase services.
+- Separate local credentials and configuration.
+
+Do not make Docker-based local Supabase mandatory if it creates unnecessary resource requirements.
+
+Do not accidentally point local development at a future production database.
+
+## 7. Supabase Security Baseline
+
+Document the following rules:
+
+- RLS must be enabled on all exposed user-data tables.
+- No financial table should rely on frontend filtering for isolation.
+- Service-role credentials must never be exposed to browsers.
+- Database access must be based on authenticated identity and workspace permissions.
+- Database migrations must be version-controlled.
+- Production database changes must be applied through reviewed migrations.
+- Development and production environments must remain separate.
+- Secrets must be rotated if accidentally exposed.
+
+Do not create actual RLS policies yet. Task 05 will implement them.
+
+## 8. Project Documentation
+
+Create:
+
+`docs/09-supabase-infrastructure.md`
+
+Include:
+
+- Supabase project details (non-sensitive only)
+- Project region
+- Development environment setup
+- CLI installation
+- Project linking instructions
+- Environment variable reference
+- Local development instructions
+- Key security rules
+- Backup considerations
+- Free-plan considerations and limits
+- Future production separation strategy
+
+Do not record passwords, secret keys, access tokens or database connection strings.
+
+## 9. Free-Plan Awareness
+
+The developer currently wants to minimize infrastructure costs.
+
+Document relevant Supabase Free plan limitations using current official documentation.
+
+Avoid designing the system around:
+- Paid-only Supabase features
+- Unnecessary storage consumption
+- Excessive database connections
+- Unnecessary background infrastructure
+- Expensive external services
+
+Do not invent usage limits.
+
+Do not enable paid features or incur charges without explicit approval.
+
+## 10. Verification
+
+Verify:
+
+- Supabase CLI is available.
+- Supabase configuration is valid.
+- Hosted development project is linked, if credentials and project access are available.
+- Environment templates exist.
+- Environment files are correctly ignored by Git.
+- Supabase SDK dependencies are installed.
+- No secrets are tracked by Git.
+- No database tables or migrations were created.
+- Existing Next.js build still works.
+
+If project access is unavailable, clearly distinguish completed local configuration from pending dashboard setup.
+
+## 11. Strict Rules
+
+- Do not create database tables.
+- Do not create SQL migrations.
+- Do not implement authentication.
+- Do not implement RLS policies.
+- Do not deploy the application.
+- Do not modify production systems.
+- Do not create real user records.
+- Do not invent Supabase project IDs or credentials.
+- Do not commit secrets.
+- Do not enable paid services.
+- Do not run destructive database commands.
+
+## Completion Report
+
+Report:
+
+1. Supabase development project status.
+2. Project region.
+3. Supabase CLI status.
+4. Repository configuration changes.
+5. Dependencies installed.
+6. Environment templates created.
+7. Secret-handling verification.
+8. Connectivity test results.
+9. Remaining manual setup steps.
+10. Confirmation that no database schema was modified.
+
+DONE
+

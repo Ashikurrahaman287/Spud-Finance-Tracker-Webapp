@@ -1,0 +1,607 @@
+# TASK 10 — Finance Tracker: Financial Engine, Ledger, Balances & Transfers
+
+## Role
+
+Act as a Senior Financial Systems Engineer, PostgreSQL Architect and Backend Engineer.
+
+Implement the core financial engine for our Finance Tracker SaaS.
+
+This is a critical financial infrastructure task. Accuracy, data integrity, transaction atomicity and security take priority over implementation speed.
+
+Follow the approved architecture and completed Tasks 01–09.
+
+## 1. Core Architecture
+
+Our stack:
+
+- Next.js + TypeScript.
+- Supabase PostgreSQL.
+- Supabase Auth.
+- PostgreSQL database functions where appropriate.
+- Shared backend service layer.
+- Future Telegram bot using the same backend business logic.
+- Docker-hosted Python bot.
+
+PostgreSQL is the source of truth for all financial records.
+
+The website and Telegram bot must eventually use the same financial engine.
+
+Do not implement separate financial calculation logic for each interface.
+
+## 2. Mandatory Pre-Implementation Inspection
+
+Before making changes, inspect:
+
+1. Task 04 database schema.
+2. Task 05 RLS policies and grants.
+3. Task 06 authentication architecture.
+4. Task 07 workspace architecture.
+5. Task 08 Telegram identity architecture.
+6. Task 09 backend API and service architecture.
+7. Existing financial_accounts table.
+8. Existing transactions table.
+9. Existing transaction_splits table.
+10. Existing account_entries table.
+11. Existing categories table.
+12. Existing idempotency implementation.
+13. Existing database functions and triggers.
+
+Do not blindly recreate tables that already exist.
+
+Identify missing constraints, incorrect relationships, unsafe permissions and incompatible schema decisions.
+
+If earlier tasks have incomplete financial schema or unsafe security policies, report the issues before implementing the financial engine.
+
+Do not modify production data.
+
+## 3. Financial Accounting Model
+
+Use the approved transaction-plus-ledger architecture.
+
+### A. Transactions table
+
+Each financial transaction represents a business event.
+
+Support:
+
+- income
+- expense
+- transfer
+
+Required information should include:
+
+- Transaction UUID.
+- Workspace UUID.
+- Transaction type.
+- Positive amount in minor units.
+- ISO currency code.
+- Description.
+- Category reference where applicable.
+- Transaction date.
+- Created timestamp.
+- Created by user.
+- Source: web or telegram.
+- Status.
+- Idempotency reference where applicable.
+- Related transfer reference where applicable.
+
+Use existing columns where possible.
+
+Do not duplicate existing fields unnecessarily.
+
+### B. Account entries table
+
+This is the authoritative record of money movement.
+
+Every entry should include:
+
+- Entry UUID.
+- Workspace UUID.
+- Financial account UUID.
+- Transaction UUID.
+- Signed amount in minor units.
+- Currency code.
+- Entry timestamp.
+- Entry type or classification where appropriate.
+
+Sign convention:
+
+- Positive = money enters the account.
+- Negative = money leaves the account.
+
+Do not use floating-point arithmetic.
+
+Use BIGINT for monetary values.
+
+The account entry currency must match the account currency.
+
+## 4. Account Balance Calculation
+
+The authoritative balance must be calculated as:
+
+Balance = Opening Balance + SUM(Account Entries)
+
+Use the correct currency for each account.
+
+Requirements:
+
+- Opening balances must be stored in integer minor units.
+- Ledger entries must be included exactly once.
+- Reversed transactions must have corresponding reversal entries.
+- Pending or voided transactions must not affect posted balances.
+- Balance calculation must be workspace-scoped and account-scoped.
+- Do not maintain an independently editable current_balance field as the source of truth.
+
+You may implement a database view or secure query function for balance retrieval.
+
+Optimize balance queries using appropriate indexes.
+
+If a cached balance is introduced later, it must be a derived, transactionally maintained optimization with reconciliation against the ledger. It must never become an independent source of truth.
+
+## 5. Income Operations
+
+Implement a secure income operation.
+
+Expected behavior:
+
+1. Authenticate the caller.
+2. Resolve the caller's workspace membership.
+3. Verify ownership/access to the selected financial account.
+4. Validate the amount.
+5. Validate the account currency.
+6. Validate category compatibility if a category is supplied.
+7. Create the transaction record.
+8. Create one positive account entry.
+9. Commit everything atomically.
+
+Example:
+
+A user records ৳5,000 income in their cash account.
+
+Expected result:
+
+- Transaction amount: 500000 minor units.
+- Account entry: +500000.
+- Cash balance increases by ৳5,000.
+
+Never trust the frontend to calculate or submit the final account balance.
+
+## 6. Expense Operations
+
+Implement a secure expense operation.
+
+Expected behavior:
+
+1. Authenticate the caller.
+2. Verify workspace membership.
+3. Verify access to the selected account.
+4. Validate amount.
+5. Validate currency.
+6. Validate category compatibility.
+7. Create the transaction record.
+8. Create one negative account entry.
+9. Commit everything atomically.
+
+Example:
+
+A user records ৳1,200 expense.
+
+Expected result:
+
+- Transaction amount: 120000 minor units.
+- Account entry: -120000.
+- Account balance decreases by ৳1,200.
+
+Do not automatically prohibit negative balances unless an approved account-level overdraft rule exists.
+
+Allow the business rules to support legitimate overdrafts where appropriate.
+
+## 7. Internal Transfer Operations
+
+Implement transfers between two financial accounts.
+
+Example:
+
+Transfer ৳2,000 from bKash to bank account.
+
+Expected result:
+
+- One transfer transaction.
+- Source account entry: -200000.
+- Destination account entry: +200000.
+- Both entries reference the same transaction.
+- Both accounts must belong to the same workspace.
+- Both accounts must use the same currency for a normal same-currency transfer.
+
+The operation must be atomic.
+
+If either entry fails, neither entry may be committed.
+
+Transfers must not:
+
+- Create income.
+- Create expenses.
+- Increase total money across accounts.
+- Decrease total money across accounts.
+
+### Multi-currency transfers
+
+Do not silently treat different currencies as equal.
+
+For transfers between different currencies, require:
+
+- Source amount.
+- Destination amount.
+- Source currency.
+- Destination currency.
+- Explicit exchange rate.
+- Defined precision.
+- Defined rounding policy.
+- Clear recorded conversion information.
+
+If a correct multi-currency conversion operation cannot be implemented safely within this task, reject cross-currency transfers with a clear error and document the limitation.
+
+Do not implement an incomplete conversion mechanism.
+
+## 8. Atomic Database Operations
+
+Implement financial writes through controlled PostgreSQL transactions or appropriately designed database functions.
+
+Requirements:
+
+- Income transaction and entry must commit together.
+- Expense transaction and entry must commit together.
+- Transfer transaction and both entries must commit together.
+- Reversal transaction and reversal entries must commit together.
+- Failed operations must roll back completely.
+- Validate all account and workspace relationships.
+- Prevent race conditions where relevant.
+- Use database constraints as an additional integrity layer.
+
+Do not rely on multiple unrelated client-side database requests to perform one financial operation.
+
+## 9. Idempotency and Duplicate Prevention
+
+Financial operations must not be duplicated when requests are retried.
+
+Support:
+
+- Idempotency keys.
+- User-scoped operation identity.
+- Trusted service-scoped operation identity.
+- Duplicate request detection.
+- Safe repeated responses.
+- Conflict handling.
+
+For future Telegram integration:
+
+- A Telegram update must not create the same financial transaction twice.
+- Use Telegram update IDs and a durable deduplication mechanism.
+- Handle webhook retries or bot request retries safely.
+
+The same idempotency key must not create two posted transactions.
+
+A reused key with a different payload must return a conflict instead of silently returning an unrelated result.
+
+Do not rely only on in-memory deduplication.
+
+## 10. Transaction Reversal and Correction
+
+Implement a controlled reversal mechanism.
+
+Requirements:
+
+- Posted financial records cannot be silently deleted.
+- Reversals must reference the original transaction.
+- Reversal entries must have opposite signs to the original entries.
+- A transaction cannot be reversed twice.
+- Reversal and original records must remain auditable.
+- Reversal must be atomic.
+- A reversal must not modify the original posted entries.
+
+Example:
+
+Original expense entry: -50000.
+
+Reversal entry: +50000.
+
+Net balance impact becomes zero.
+
+Use an explicit transaction status and reversal relationship consistent with the existing schema.
+
+Do not implement arbitrary editing of posted ledger entries.
+
+If transaction correction is needed, use reversal followed by a new transaction.
+
+## 11. Transaction Status Rules
+
+Define and enforce financial transaction lifecycle states.
+
+At minimum, distinguish:
+
+- draft, if supported.
+- posted.
+- reversed or voided, according to the chosen model.
+
+Only posted entries should affect authoritative balances.
+
+Ensure invalid state transitions are rejected.
+
+Do not allow frontend users to arbitrarily change posted transactions back to draft.
+
+## 12. Multi-Account and Workspace Security
+
+Every financial operation must verify:
+
+- Authenticated user.
+- Workspace membership.
+- Workspace authorization.
+- Account membership in the same workspace.
+- Correct account currency.
+- Correct transaction ownership.
+
+Never trust:
+
+- user_id from the frontend.
+- workspace_id without authorization.
+- account_id without ownership verification.
+- client-supplied ledger signs.
+- client-calculated balances.
+
+The backend must derive identity from a verified session or trusted internal service request.
+
+Preserve Task 05 RLS policies.
+
+## 13. Database Permissions and RLS
+
+Review all relevant grants and policies.
+
+Requirements:
+
+- Users may read only authorized workspace financial data.
+- Users cannot directly insert arbitrary ledger entries.
+- Users cannot update or delete posted ledger entries.
+- Financial write operations must go through controlled operations.
+- Database functions must validate workspace membership or trusted service authorization.
+- SECURITY DEFINER functions, if needed, must use a safe search_path and fully qualified object references.
+- Restrict EXECUTE privileges.
+- Avoid RLS recursion.
+- Do not introduce broad service-role access.
+
+Normal users must not be able to bypass financial integrity through direct Supabase API calls.
+
+## 14. Backend Service Layer
+
+Implement reusable financial service methods.
+
+Suggested operations:
+
+- createIncome()
+- createExpense()
+- createTransfer()
+- reverseTransaction()
+- getAccountBalance()
+- getWorkspaceAccountBalances()
+- getTransactionDetails()
+
+Keep database-specific logic separate from route handlers.
+
+The future Telegram bot must call the same financial business logic through the authenticated backend API.
+
+Do not create separate financial calculation rules for the bot.
+
+## 15. Financial Reconciliation
+
+Implement or prepare a reconciliation mechanism.
+
+Requirements:
+
+- Verify that each posted income has the expected positive entry.
+- Verify that each posted expense has the expected negative entry.
+- Verify that each same-currency transfer has equal and opposite entries.
+- Identify missing ledger entries.
+- Identify duplicate ledger entries.
+- Identify currency mismatches.
+- Identify invalid workspace/account relationships.
+- Identify inconsistent reversal relationships.
+
+A reconciliation process must detect problems without silently rewriting financial history.
+
+Document how inconsistencies will be investigated and corrected.
+
+## 16. Performance and Database Indexes
+
+Review and add appropriate indexes.
+
+Consider:
+
+- workspace_id.
+- account_id.
+- transaction_id.
+- transaction date.
+- created_at.
+- idempotency key.
+- reversal reference.
+- transaction status.
+
+Avoid unnecessary duplicate indexes.
+
+Ensure balance queries remain efficient as transaction history grows.
+
+Do not introduce Redis or other infrastructure without a demonstrated need.
+
+## 17. API Integration
+
+Prepare secure backend operations for:
+
+- Income creation.
+- Expense creation.
+- Transfer creation.
+- Transaction reversal.
+- Account balance retrieval.
+- Workspace balance retrieval.
+- Transaction detail retrieval.
+
+Requirements:
+
+- Use Task 09 response formats.
+- Use Task 09 authentication and authorization helpers.
+- Validate inputs server-side.
+- Return consistent errors.
+- Require idempotency for financial writes.
+- Never expose internal database errors.
+- Never allow direct arbitrary ledger insertion through a public endpoint.
+
+Do not build the user-facing transaction forms yet.
+
+That belongs to Tasks 13–16.
+
+## 18. Currency and Precision Rules
+
+Use ISO 4217 currency codes.
+
+Store amounts as integer minor units.
+
+Document the currency exponent rules.
+
+Examples:
+
+- BDT: 100 minor units = ৳1.
+- USD: 100 minor units = $1.
+- JPY: 1 minor unit = ¥1.
+
+Do not assume every currency has two decimal places.
+
+Reject amounts that cannot be represented using the currency's supported precision.
+
+Do not perform floating-point arithmetic for money.
+
+## 19. Testing Requirements
+
+Use an isolated development database and controlled test users.
+
+### Income tests
+
+1. Valid income.
+2. Invalid amount.
+3. Currency mismatch.
+4. Unauthorized account.
+5. Failed ledger insert rolls back transaction.
+6. Duplicate idempotency key.
+
+### Expense tests
+
+1. Valid expense.
+2. Invalid amount.
+3. Unauthorized account.
+4. Failed ledger insert rolls back transaction.
+5. Correct negative entry.
+6. Duplicate request prevention.
+
+### Transfer tests
+
+1. Same-currency transfer.
+2. Source account decreases.
+3. Destination account increases.
+4. Both entries have the same transaction ID.
+5. Different workspace accounts are rejected.
+6. Different currencies are rejected unless safe conversion is implemented.
+7. Failed second entry rolls back the entire transfer.
+8. Duplicate transfer prevention.
+
+### Reversal tests
+
+1. Successful reversal.
+2. Opposite ledger entries.
+3. Original record remains unchanged.
+4. Duplicate reversal rejected.
+5. Reversal atomicity.
+
+### Security tests
+
+1. User A cannot access User B's account.
+2. User A cannot create a transaction in User B's workspace.
+3. User cannot directly insert ledger entries.
+4. User cannot edit posted entries.
+5. User cannot delete posted entries.
+6. Unauthenticated operations are rejected.
+7. Workspace authorization is enforced.
+
+### Reconciliation tests
+
+1. Correct income is recognized.
+2. Correct expense is recognized.
+3. Transfer entries balance.
+4. Missing entry is detected.
+5. Duplicate entry is detected.
+6. Currency mismatch is detected.
+
+Do not weaken RLS to make tests pass.
+
+## 20. Documentation
+
+Create:
+
+docs/15-financial-engine-and-ledger.md
+
+Document:
+
+- Financial accounting model.
+- Transaction lifecycle.
+- Ledger structure.
+- Sign conventions.
+- Balance formula.
+- Income operations.
+- Expense operations.
+- Transfer operations.
+- Reversal process.
+- Idempotency.
+- Currency precision.
+- Database permissions.
+- API operations.
+- Reconciliation.
+- Known limitations.
+
+## 21. Strict Execution Rules
+
+Do not:
+
+- Build the financial dashboard.
+- Build transaction forms.
+- Build account-management UI.
+- Build the Telegram bot.
+- Implement investments.
+- Implement investment trading or valuation.
+- Implement advanced budgeting.
+- Implement savings goals.
+- Add unrelated financial modules.
+- Allow floating-point monetary calculations.
+- Allow arbitrary ledger modification.
+- Delete posted financial history.
+- Modify production data.
+- Deploy to production.
+
+## Completion Report
+
+Report:
+
+1. Database schema changes.
+2. Financial engine operations implemented.
+3. Ledger structure.
+4. Balance calculation.
+5. Income operation results.
+6. Expense operation results.
+7. Transfer operation results.
+8. Reversal implementation.
+9. Idempotency implementation.
+10. Multi-currency behavior.
+11. Database functions and permissions.
+12. RLS verification.
+13. Reconciliation results.
+14. Automated test results.
+15. Known limitations.
+16. Documentation created.
+17. Confirmation that no production data was modified.
+
+DONE
+

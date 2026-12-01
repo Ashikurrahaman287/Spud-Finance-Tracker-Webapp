@@ -1,0 +1,376 @@
+# TASK 05 — Finance Tracker: RLS, Database Security & Access Control
+
+## Role
+
+Act as a Principal Application Security Engineer and Senior Supabase/PostgreSQL Security Specialist.
+
+Your responsibility is to implement database-enforced access control for our Finance Tracker SaaS.
+
+Follow the approved architecture, database blueprint and completed Task 04 migrations.
+
+This is a multi-tenant financial application. Unauthorized access to another user's financial information must be prevented at the database level.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before making changes:
+
+1. Inspect all database migrations.
+2. Inspect every created table.
+3. Review primary and foreign keys.
+4. Review database functions and triggers.
+5. Review existing grants and permissions.
+6. Review existing RLS policies.
+7. Identify tables exposed through the Supabase Data API.
+8. Review the financial ledger design.
+9. Identify any existing security weaknesses.
+
+Produce a security inspection report before implementation.
+
+Do not assume the existing schema is correct.
+
+If Task 04 is incomplete, stop and report missing prerequisites.
+
+Do not reset the database.
+
+## 2. Authentication Identity
+
+Use:
+
+`auth.uid()`
+
+as the authenticated user's identity.
+
+Never trust:
+
+- User IDs supplied by the frontend.
+- Workspace IDs without membership verification.
+- Telegram usernames as identity.
+- User IDs embedded in request bodies.
+
+All authorization must be enforced server-side or through PostgreSQL policies.
+
+## 3. Workspace Membership Security
+
+Implement workspace-based authorization.
+
+Users must only access workspaces where they have an authorized membership.
+
+Create reusable, secure authorization functions where appropriate.
+
+Requirements:
+
+- Verify the authenticated user belongs to the requested workspace.
+- Support workspace membership roles.
+- Prevent users from adding themselves to arbitrary workspaces.
+- Prevent unauthorized role escalation.
+- Prevent users from changing their own membership role.
+- Restrict workspace membership management to authorized roles.
+- Ensure private workspaces remain private.
+
+Carefully evaluate SECURITY DEFINER functions.
+
+If used:
+- Set an explicit safe search_path.
+- Fully qualify referenced objects.
+- Restrict EXECUTE permissions.
+- Avoid recursive RLS evaluation.
+- Avoid trusting caller-supplied identities.
+
+## 4. Profiles and User Settings
+
+Implement policies for:
+
+### profiles
+- Users can read their own profile.
+- Users can update permitted personal fields.
+- Users cannot change their identity UUID.
+- Users cannot assign themselves platform administrator privileges.
+
+### user_settings
+- Users can read and update only their own settings.
+
+Prevent users from modifying sensitive server-controlled fields.
+
+## 5. Workspace Policies
+
+Implement policies for:
+
+- workspaces
+- workspace_members
+
+Requirements:
+
+- Members can read authorized workspace information.
+- Users cannot access unrelated workspaces.
+- Membership changes require appropriate permissions.
+- Users cannot self-promote to owner or administrator.
+- Workspace creation must use a controlled onboarding workflow.
+
+Do not grant every authenticated user unrestricted workspace access.
+
+## 6. Financial Accounts and Categories
+
+Implement RLS for:
+
+- financial_accounts
+- categories
+
+Requirements:
+
+- Workspace members can read data according to their membership permissions.
+- Only authorized members can create financial accounts.
+- Only authorized members can modify or archive accounts.
+- Account currency and workspace ownership must remain consistent.
+- Category modifications must follow workspace permissions.
+- Users cannot transfer records between workspaces by changing workspace_id.
+
+## 7. Transactions and Transaction Splits
+
+Implement RLS for:
+
+- transactions
+- transaction_splits
+
+Requirements:
+
+- Users can read only authorized workspace transactions.
+- Transaction creation must verify workspace membership.
+- The creator must be derived from authenticated identity or trusted server context.
+- Users cannot modify ownership fields.
+- Users cannot attach transactions to another workspace.
+- Transaction splits must belong to their parent transaction's workspace.
+- Prevent unauthorized deletion of posted transactions.
+- Preserve the reversal and correction model established in Task 04.
+
+Use controlled database functions for sensitive operations where appropriate.
+
+## 8. Account Ledger Security
+
+This is the most sensitive financial table.
+
+Implement strict access control for:
+
+- account_entries
+
+Requirements:
+
+- Authorized workspace members may read ledger entries according to permissions.
+- Normal users must not be able to arbitrarily insert ledger movements.
+- Normal users must not be able to modify posted ledger entries.
+- Normal users must not be able to delete posted ledger entries.
+- Financial writes must use controlled server-side database operations.
+- Validate account ownership and transaction ownership.
+- Validate workspace consistency.
+- Preserve atomic transfers.
+- Preserve reversal history.
+
+Evaluate whether the existing transaction and ledger creation process needs restricted PostgreSQL functions.
+
+Do not grant direct unrestricted INSERT, UPDATE or DELETE permissions on the ledger to authenticated users.
+
+## 9. Telegram and Bot Infrastructure
+
+Implement appropriate access boundaries for:
+
+- telegram_accounts
+- bot_updates
+- bot_events
+
+Requirements:
+
+- Users can view their own linked Telegram account information where appropriate.
+- Telegram linking must be controlled by a verified server-side workflow.
+- Users cannot arbitrarily assign another Telegram numeric ID to themselves.
+- Bot update processing must be server-controlled.
+- Duplicate updates must remain prevented.
+- Operational event logs must not expose secrets or private financial information.
+
+The Telegram bot will authenticate through internal backend APIs.
+
+Do not expose bot secrets to authenticated browser clients.
+
+## 10. Activity and Admin Logs
+
+Implement restricted access for:
+
+- activity_logs
+- admin_logs
+
+Requirements:
+
+- Users must not modify audit logs.
+- Administrative logs must be accessible only to authorized platform administrators.
+- Ordinary users must not read other users' logs.
+- Sensitive credentials must never be recorded.
+- Avoid storing unnecessary transaction details in metadata.
+
+Do not implement the full admin dashboard or admin user-management interface.
+
+## 11. Platform Role Security
+
+Design a server-controlled role model.
+
+Potential roles:
+
+- user
+- support
+- admin
+- super_admin
+
+Requirements:
+
+- Platform roles must not be editable through public profile updates.
+- Users cannot assign themselves administrative privileges.
+- Administrative authorization must be checked server-side.
+- Administrative actions must be audited.
+- Support roles must not automatically receive unrestricted access to financial transactions.
+
+If a user_roles table or equivalent is required, document and implement it through a migration after reviewing the existing architecture.
+
+Never assume that a client-editable JWT metadata field is sufficient for administrator authorization.
+
+## 12. PostgreSQL Grants and API Exposure
+
+Review:
+
+- Schema privileges
+- Table privileges
+- Function execution privileges
+- Supabase Data API exposure
+- Anonymous role access
+- Authenticated role access
+
+Requirements:
+
+- Revoke unnecessary privileges.
+- Grant only required permissions.
+- Keep private tables outside unintended public exposure.
+- Prevent anonymous access to financial information.
+- Ensure RLS and SQL privileges work together.
+
+Do not rely on RLS alone if the role has inappropriate SQL privileges.
+
+Do not break required Supabase Auth or migration functionality.
+
+## 13. Service Role and Backend Security
+
+Document the correct use of Supabase secret/service-role credentials.
+
+Requirements:
+
+- Never expose them through NEXT_PUBLIC_ variables.
+- Never embed them in frontend bundles.
+- Restrict their use to trusted server environments.
+- Never accept arbitrary user_id values as proof of authorization.
+- Avoid using service-role access for routine operations that can use user-scoped authorization.
+- Audit sensitive server-side administrative operations.
+
+## 14. RLS Security Tests
+
+Create a security testing suite using separate authenticated test users.
+
+At minimum, test:
+
+### User A
+- Can read their own workspace.
+- Can read their own financial accounts.
+- Can read their own transactions.
+- Can read their own ledger entries where permitted.
+
+### User B
+- Cannot read User A's workspace.
+- Cannot read User A's accounts.
+- Cannot read User A's transactions.
+- Cannot read User A's ledger entries.
+- Cannot modify User A's data.
+- Cannot delete User A's data.
+- Cannot add themselves to User A's workspace.
+- Cannot elevate their role.
+
+### Ledger
+- Cannot directly insert arbitrary ledger entries.
+- Cannot modify posted ledger entries.
+- Cannot delete posted ledger entries.
+- Cannot create unbalanced transfers through an unauthorized path.
+
+### Anonymous user
+- Cannot access private financial information.
+- Cannot access private workspace data.
+
+### Admin
+- Ordinary platform administrators must not automatically gain routine access to individual private transactions.
+- Administrative permissions must follow the documented role model.
+
+Test both allowed and denied operations.
+
+A denied operation must fail or return no unauthorized records.
+
+## 15. Migration Strategy
+
+Create a new migration for security policies and permissions.
+
+Do not edit already-applied migrations to hide changes.
+
+Use descriptive filenames.
+
+Test against an isolated database first where possible.
+
+Apply changes only to the development Supabase project.
+
+Never reset or modify production.
+
+## 16. Security Documentation
+
+Create:
+
+`docs/10-database-security-and-rls.md`
+
+Include:
+
+- RLS policy overview
+- Workspace authorization model
+- Table permission matrix
+- Ledger security model
+- Admin access boundaries
+- Function security
+- PostgreSQL grants
+- Service-role usage
+- Security test results
+- Known limitations
+
+## 17. Strict Execution Rules
+
+- Do not build frontend features.
+- Do not implement registration or login flows.
+- Do not implement the Telegram bot.
+- Do not expose service-role credentials.
+- Do not add permissive RLS policies for convenience.
+- Do not use USING(true) or WITH CHECK(true) as shortcuts for private financial tables.
+- Do not trust frontend ownership checks.
+- Do not reset the database.
+- Do not delete existing data.
+- Do not modify production.
+- Do not create investment, budgeting or savings-goal modules.
+- Do not deploy the application.
+
+If a policy or permission cannot be implemented safely with the current schema, report the issue and recommend a schema correction rather than weakening security.
+
+## Completion Report
+
+Report:
+
+1. Tables with RLS enabled.
+2. Policies created.
+3. PostgreSQL grants changed.
+4. Functions and triggers created or modified.
+5. Ledger write restrictions.
+6. Workspace isolation test results.
+7. Cross-user access test results.
+8. Anonymous access test results.
+9. Admin permission test results.
+10. Security migration filenames.
+11. Remaining risks.
+12. Confirmation that production was not modified.
+
+DONE
+

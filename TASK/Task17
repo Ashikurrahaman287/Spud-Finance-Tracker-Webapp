@@ -1,0 +1,389 @@
+# TASK 17 — Finance Tracker: Telegram Bot Foundation with Python, aiogram and Docker
+
+## Role
+
+Act as a Senior Python Backend Engineer and DevOps Engineer.
+
+Build the foundational Telegram bot infrastructure for Finance Tracker.
+
+The bot must operate independently from the Next.js web application and communicate with the existing backend through authenticated internal APIs.
+
+The bot will eventually be the ONLY channel through which new user accounts can be created.
+
+This task establishes infrastructure only. Do not implement the complete user-facing financial bot yet.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before making changes:
+
+1. Inspect Tasks 01–16 documentation.
+2. Inspect the monorepo structure.
+3. Inspect apps/bot.
+4. Inspect the shared API contracts.
+5. Inspect the Telegram identity and provisioning design from Task 08.
+6. Inspect the backend API architecture from Task 09.
+7. Inspect the financial engine from Task 10.
+8. Inspect environment variable conventions.
+9. Inspect existing Docker configuration.
+10. Inspect existing tests and CI scripts.
+
+If the approved architecture or required authentication contract is incomplete, stop and report the missing items.
+
+Do not invent API authentication or account-provisioning behavior.
+
+## 2. Technology Stack
+
+Use:
+
+- Python.
+- Latest stable compatible Python version supported by the deployment environment.
+- aiogram 3.x.
+- Pydantic Settings or an appropriate typed configuration system.
+- httpx for asynchronous HTTP communication.
+- pytest for testing.
+- Docker.
+- Docker Compose.
+
+Pin dependencies using the repository's existing Python dependency management approach.
+
+Do not introduce an unnecessary framework.
+
+## 3. Bot Project Structure
+
+Create or refine:
+
+apps/bot/
+  app/
+    __init__.py
+    main.py
+    config.py
+    bot.py
+    dispatcher.py
+    routers/
+      __init__.py
+      health.py
+    services/
+      __init__.py
+      api_client.py
+    middleware/
+      __init__.py
+    utils/
+      __init__.py
+  tests/
+  Dockerfile
+  .dockerignore
+  pyproject.toml
+  README.md
+
+Adapt to existing conventions instead of duplicating existing files.
+
+## 4. Bot Initialization
+
+Implement:
+
+- Bot initialization.
+- Dispatcher initialization.
+- Router registration.
+- Configuration loading.
+- Structured logging.
+- Graceful shutdown.
+- Startup validation.
+
+The bot should start successfully only when required configuration is present.
+
+Do not hardcode credentials.
+
+Do not print secrets in logs.
+
+## 5. Configuration
+
+Support environment variables:
+
+TELEGRAM_BOT_TOKEN=
+
+BACKEND_API_BASE_URL=
+
+BOT_INTERNAL_API_SECRET=
+
+BOT_ENVIRONMENT=development
+
+LOG_LEVEL=INFO
+
+REQUEST_TIMEOUT_SECONDS=10
+
+Add suitable configuration validation.
+
+Requirements:
+
+- Validate the backend URL.
+- Reject missing required secrets.
+- Never expose secrets in exception messages.
+- Do not commit actual tokens or credentials.
+- Do not place secrets in NEXT_PUBLIC variables.
+- Keep development and production configuration separate.
+
+Update the root .env.example or bot-specific environment example as appropriate.
+
+Do not create real credentials.
+
+## 6. Telegram Bot Framework
+
+Implement the aiogram foundation.
+
+Requirements:
+
+- Register routers centrally.
+- Use asynchronous handlers.
+- Configure appropriate update handling.
+- Handle bot startup and shutdown.
+- Handle Telegram API errors safely.
+- Provide structured logs.
+- Avoid blocking operations inside async handlers.
+
+For this task, implement only:
+
+- Basic `/start` response.
+- Basic `/help` response.
+- A health/status command for authorized diagnostics if appropriate.
+
+The `/start` response must not create a user account yet.
+
+It should explain that account setup will be completed through the official bot when the provisioning flow is implemented.
+
+Do not introduce a website registration link.
+
+## 7. Backend API Client
+
+Create a reusable asynchronous backend API client.
+
+Requirements:
+
+- Use httpx AsyncClient.
+- Centralize API base URL configuration.
+- Configure connection and request timeouts.
+- Support authenticated internal API requests.
+- Handle non-success HTTP responses.
+- Validate API responses where appropriate.
+- Handle network failures and timeouts.
+- Never expose authentication headers in logs.
+- Close HTTP connections during shutdown.
+
+Do not make direct Supabase database connections from the bot.
+
+Do not give the bot unrestricted service-role database access.
+
+The bot must communicate with the approved internal backend API.
+
+## 8. Internal Service Authentication
+
+Inspect the authentication design from Task 08.
+
+Use the approved server-to-server authentication mechanism.
+
+Requirements:
+
+- Bot credentials remain server-side.
+- Authenticate internal requests.
+- Reject unauthorized internal callers.
+- Prevent replay where required by the approved protocol.
+- Use HTTPS in production.
+- Do not trust arbitrary user_id values supplied by Telegram updates.
+- Telegram numeric user ID must eventually be resolved by the trusted backend.
+
+If the backend's internal authentication mechanism is not yet implemented, build only the client interface and document the missing dependency.
+
+Do not invent a weaker substitute.
+
+## 9. Dockerfile
+
+Create a production-ready Dockerfile.
+
+Requirements:
+
+- Use a suitable slim Python base image.
+- Install only required dependencies.
+- Use a non-root user.
+- Avoid unnecessary packages.
+- Use deterministic dependency installation.
+- Set an appropriate working directory.
+- Use Python's unbuffered output.
+- Provide a clean startup command.
+
+Do not copy .env files or secrets into the image.
+
+## 10. Docker Compose
+
+Create or update the bot's Docker Compose configuration.
+
+Requirements:
+
+- Bot runs as a separate service.
+- Load environment variables securely.
+- Restart policy suitable for a bot process.
+- Configure health monitoring where practical.
+- Do not publish unnecessary ports.
+- Do not expose the Telegram token.
+- Do not require Redis, Kafka or another queue for this initial version.
+
+The bot should be deployable independently from the web application.
+
+## 11. Long Polling
+
+Use aiogram long polling for the initial bot deployment.
+
+Requirements:
+
+- Only one active polling instance per bot token.
+- Graceful startup and shutdown.
+- Appropriate retry behavior for temporary network failures.
+- Handle Telegram API conflict errors clearly.
+- Do not start a second competing polling process.
+
+Do not implement Telegram webhooks in this task.
+
+## 12. Health and Monitoring
+
+Implement basic operational health information.
+
+Requirements:
+
+- Structured startup and shutdown logs.
+- Bot connection status.
+- Backend API connectivity check.
+- Clear errors when the backend is unavailable.
+- No sensitive data in health logs.
+
+Do not expose a public diagnostic endpoint or internal secrets.
+
+A Telegram `/health` command, if implemented, must be restricted to explicitly configured operator Telegram IDs and reveal only safe operational status.
+
+Do not assume the bot's successful connection means the backend is healthy.
+
+## 13. Reliability
+
+Handle:
+
+- Telegram API downtime.
+- Backend API downtime.
+- HTTP timeouts.
+- Invalid backend responses.
+- Missing configuration.
+- Container restarts.
+- Unexpected handler errors.
+
+Use bounded retries where appropriate.
+
+Avoid retrying financial write operations blindly. Future financial commands must use backend idempotency protection.
+
+## 14. Testing
+
+Create tests covering:
+
+1. Configuration loading.
+2. Missing environment variables.
+3. Invalid backend URL.
+4. Bot initialization.
+5. Dispatcher initialization.
+6. `/start` handler.
+7. `/help` handler.
+8. Backend API client.
+9. HTTP timeout handling.
+10. Unauthorized backend response.
+11. Logging redaction.
+12. Graceful shutdown.
+13. Docker build, if Docker is available.
+14. Container runs as non-root.
+15. No secret files are included in the image.
+
+Use mocks for Telegram and backend interactions.
+
+Do not use the real production bot token in tests.
+
+## 15. Documentation
+
+Create:
+
+docs/22-telegram-bot-foundation.md
+
+Document:
+
+- Python and aiogram versions.
+- Bot project structure.
+- Configuration.
+- Docker deployment.
+- Long polling.
+- Internal API client.
+- Service authentication dependency.
+- Logging.
+- Health checks.
+- Testing.
+- VPS deployment preparation.
+- Known limitations.
+
+## 16. Security Restrictions
+
+Do not:
+
+- Store user financial records inside Telegram session storage.
+- Store independent balances in the bot.
+- Connect directly to Supabase using service-role credentials.
+- Create user accounts yet.
+- Implement financial transaction commands yet.
+- Accept arbitrary user IDs as authenticated identities.
+- Expose bot tokens.
+- Log private financial information.
+- Add public registration.
+- Introduce another user database.
+
+Remember: accounts can ONLY be created through the official Telegram bot. The website must never provide registration or another account-creation method.
+
+## 17. Scope Restrictions
+
+Do not implement:
+
+- Account provisioning.
+- Telegram account linking.
+- User login or credential delivery.
+- Income entry.
+- Expense entry.
+- Transfers.
+- Balance queries.
+- Natural-language transaction parsing.
+- Admin commands.
+- Payment processing.
+- Investments.
+- Advanced budgeting.
+- Savings goals.
+
+These will be handled in later tasks.
+
+## 18. Vercel and Hosting Compatibility
+
+The bot must run independently on a Docker-capable VPS.
+
+Do not run Telegram long polling inside Vercel functions.
+
+Keep the architecture portable and avoid unnecessary paid platform dependencies.
+
+## 19. Completion Report
+
+Report:
+
+1. Python version.
+2. aiogram version.
+3. Bot project structure.
+4. Configuration implementation.
+5. API client implementation.
+6. Internal authentication status.
+7. Dockerfile.
+8. Docker Compose.
+9. Long-polling implementation.
+10. Logging and monitoring.
+11. Test results.
+12. Docker build result.
+13. Documentation created.
+14. Confirmation that no real credentials were committed.
+15. Confirmation that no production services or financial records were modified.
+16. Confirmation that Telegram-only account creation remains enforced.
+
+DONE

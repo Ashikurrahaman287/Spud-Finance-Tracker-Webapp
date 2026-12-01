@@ -1,0 +1,484 @@
+# TASK 19 — Finance Tracker: Telegram Income & Expense Transaction Entry
+
+## Role
+
+Act as a Senior Python Backend Engineer and Financial Systems Engineer specializing in aiogram, Supabase, secure API integration and double-entry-style ledger architectures.
+
+Implement Telegram-based income and expense recording using the existing Finance Tracker financial engine.
+
+The website and Telegram bot must use the same transactions, accounts, categories and ledger.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before making changes, inspect:
+
+1. Tasks 01–18 documentation.
+2. Telegram bot architecture from Task 17.
+3. Telegram identity and onboarding from Task 18.
+4. Internal backend API authentication.
+5. Database schema and RLS.
+6. Financial engine from Task 10.
+7. Account management from Task 13.
+8. Income/expense implementation from Task 14.
+9. Transfer and transaction history implementation from Task 15.
+10. Category and payment-method implementation from Task 16.
+
+If the website financial engine is incomplete, do not create an alternative financial engine inside the bot.
+
+If Task 18 credential or onboarding implementation is unresolved, do not bypass it. Continue only with components that do not depend on the unresolved decision, or stop and report the blocker.
+
+## 2. Core Architecture
+
+The Telegram bot must communicate with the existing trusted backend API.
+
+Required architecture:
+
+Telegram User → Telegram Bot → Authenticated Internal API → Financial Services → Supabase PostgreSQL
+
+Rules:
+
+- Supabase remains the single source of truth.
+- Never write financial records directly from the bot to Supabase.
+- Never expose the Supabase service-role key to the bot.
+- Never duplicate financial business logic in Python.
+- Backend resolves Telegram ID to the authorized internal user and workspace.
+- Never trust user UUID or workspace UUID supplied by Telegram.
+- All financial operations must use the existing financial engine from Task 10.
+
+## 3. Supported Commands
+
+Implement:
+
+/income
+
+/expense
+
+/cancel
+
+/help
+
+Also support concise commands where appropriate:
+
+/income 500 salary freelance payment
+
+/expense 250 food lunch
+
+Do not force users to remember complicated command syntax.
+
+Provide guided conversation flows when arguments are missing.
+
+## 4. Income Entry Flow
+
+The bot should allow users to:
+
+1. Start an income transaction.
+2. Enter the amount.
+3. Select a financial account.
+4. Select an income category.
+5. Enter an optional description.
+6. Select or confirm the transaction date.
+7. Review the transaction.
+8. Confirm or cancel.
+
+Example:
+
+User: /income
+
+Bot: How much income did you receive?
+
+User: 5000
+
+Bot: Select the account.
+
+User: Bank
+
+Bot: Select the category.
+
+User: Freelancing
+
+Bot: Add a description (optional).
+
+User: Website project payment
+
+Bot: Show confirmation summary.
+
+User: Confirm
+
+Bot: Income successfully recorded.
+
+## 5. Expense Entry Flow
+
+Implement an equivalent guided expense flow.
+
+Example:
+
+User: /expense
+
+Bot: How much did you spend?
+
+User: 250
+
+Bot: Select the account.
+
+User: Cash
+
+Bot: Select the category.
+
+User: Food
+
+Bot: Add a description (optional).
+
+User: Lunch
+
+Bot: Show confirmation summary.
+
+User: Confirm
+
+Bot: Expense successfully recorded.
+
+## 6. Account Selection
+
+Load available accounts from the authenticated backend.
+
+Support:
+
+- Cash.
+- Bank accounts.
+- bKash.
+- Nagad.
+- Savings accounts.
+- Other supported asset accounts.
+- Liability accounts only where the existing financial engine explicitly supports the intended operation.
+
+Requirements:
+
+- Display account name and currency.
+- Do not show archived accounts as selectable.
+- Do not accept arbitrary account IDs from Telegram input.
+- Validate ownership and workspace membership on the backend.
+- Prevent cross-user account access.
+- Handle users with no financial accounts by guiding them to create one on the website.
+
+## 7. Category Selection
+
+Fetch categories from the backend.
+
+Income categories and expense categories must remain separate.
+
+Examples of income categories:
+
+- Salary.
+- Freelancing.
+- Business.
+- Gift.
+- Other income.
+
+Examples of expense categories:
+
+- Food.
+- Transport.
+- Shopping.
+- Education.
+- Bills.
+- Entertainment.
+- Healthcare.
+- Housing.
+- Other.
+
+Requirements:
+
+- Show only categories matching the transaction type.
+- Support custom user categories.
+- Validate category ownership and workspace access.
+- Do not create duplicate categories automatically.
+- If categories are unavailable, guide the user to configure them on the website.
+
+## 8. Amount and Currency Validation
+
+Financial amounts must follow the existing integer-minor-unit architecture.
+
+Rules:
+
+- Amount must be greater than zero.
+- Reject invalid numbers.
+- Reject negative amounts.
+- Reject unsupported precision.
+- Never use Python floating-point arithmetic for financial calculations.
+- Respect currency exponent rules.
+- Display the selected account's currency clearly.
+- Never silently convert currencies.
+
+Examples:
+
+BDT 250.00 → 25000 minor units.
+
+BDT 5000.00 → 500000 minor units.
+
+JPY 500 → 500 minor units when the currency exponent is zero.
+
+Use the existing backend currency conversion-to-minor-units utilities or equivalent validated implementation.
+
+## 9. Transaction Date and Description
+
+Allow an optional description.
+
+Support a default transaction date of the current time.
+
+If the user specifies a date, validate it and apply the user's configured timezone.
+
+Store timestamps using the existing UTC convention.
+
+Do not silently interpret ambiguous date formats.
+
+## 10. Confirmation Before Posting
+
+Every guided transaction must show a review screen before posting.
+
+Display:
+
+- Transaction type.
+- Amount and currency.
+- Account.
+- Category.
+- Description.
+- Date.
+
+Provide:
+
+- Confirm.
+- Cancel.
+
+Do not post financial transactions merely because the user entered an amount.
+
+A transaction must only be posted after explicit confirmation.
+
+On confirmation:
+
+1. Validate the pending transaction.
+2. Send the authenticated backend request.
+3. Use an idempotency key.
+4. Backend verifies the user's Telegram identity and workspace.
+5. Backend calls the existing financial engine.
+6. Backend creates the transaction and ledger entry atomically.
+7. Bot displays the confirmed result.
+
+If the backend fails, explain that the transaction was not confirmed. Do not claim success without a successful backend response.
+
+## 11. Pending Transaction State
+
+Implement safe conversation state management.
+
+Requirements:
+
+- Support multiple users independently.
+- Do not mix one user's pending transaction with another user's state.
+- Set reasonable expiration for pending transaction drafts.
+- Clear pending state after confirmation or cancellation.
+- Support `/cancel` at any stage.
+- Expired drafts must not be posted.
+- Revalidate account and category before posting.
+- Never treat a pending draft as a posted financial transaction.
+
+Do not rely exclusively on in-memory FSM state for financial correctness.
+
+The backend must independently enforce idempotency and transaction validity.
+
+## 12. Backend API Integration
+
+Reuse the existing internal API architecture.
+
+Suggested operations:
+
+GET /api/internal/v1/telegram/accounts
+
+GET /api/internal/v1/telegram/categories?type=income
+
+GET /api/internal/v1/telegram/categories?type=expense
+
+POST /api/internal/v1/telegram/transactions/income
+
+POST /api/internal/v1/telegram/transactions/expense
+
+GET /api/internal/v1/telegram/transactions/{id}
+
+Adapt these routes to the approved API design.
+
+For every financial write:
+
+- Authenticate the bot service.
+- Resolve Telegram identity server-side.
+- Resolve the authorized workspace server-side.
+- Validate account and category ownership.
+- Validate currency and amount.
+- Validate transaction type.
+- Enforce idempotency.
+- Call the existing financial service.
+- Return a safe transaction summary.
+
+Never allow the bot to submit an arbitrary internal user UUID as the transaction owner.
+
+## 13. Duplicate Prevention and Reliability
+
+Protect against:
+
+- Double-clicking Confirm.
+- Telegram update redelivery.
+- Network timeouts.
+- User retrying the same command.
+- Bot restart during confirmation.
+- Concurrent requests.
+- Duplicate API submissions.
+
+Use:
+
+- Telegram update IDs.
+- Stable idempotency keys for each confirmed transaction.
+- Backend-side uniqueness constraints.
+- Existing bot update processing architecture.
+- Safe retry behavior.
+
+A timeout must not result in a duplicate financial transaction.
+
+If the bot cannot determine whether a request succeeded, query the backend using the idempotency key or operation reference before asking the user to retry.
+
+## 14. Telegram User Experience
+
+Use inline keyboards where helpful.
+
+Support English and Bangla according to the user's saved language preference.
+
+Keep messages concise.
+
+Examples:
+
+English:
+
+"Your expense has been recorded successfully."
+
+Bangla:
+
+"আপনার খরচ সফলভাবে সংরক্ষণ করা হয়েছে।"
+
+Handle:
+
+- No available accounts.
+- No available categories.
+- Invalid amount.
+- Unsupported currency precision.
+- Expired transaction draft.
+- Cancelled transaction.
+- Network failure.
+- Unauthorized Telegram identity.
+- Archived account.
+- Restricted account.
+
+Never expose stack traces or internal API errors.
+
+## 15. Website Synchronization
+
+Because the website and Telegram bot use the same backend:
+
+- Telegram income must appear in website transaction history.
+- Telegram expenses must appear in website transaction history.
+- Dashboard balances must update.
+- Category reports must update.
+- Account balances must reflect the ledger.
+- Transaction source must be recorded as `telegram`.
+
+Do not create a separate Telegram transaction table.
+
+Use existing transaction and ledger tables.
+
+## 16. Testing
+
+Create automated tests for:
+
+1. Successful income entry.
+2. Successful expense entry.
+3. Invalid amount.
+4. Negative amount.
+5. Zero amount.
+6. Unsupported precision.
+7. Account selection.
+8. Archived account rejection.
+9. Invalid category.
+10. Income/expense category mismatch.
+11. User isolation.
+12. Unauthorized Telegram identity.
+13. Confirmation before posting.
+14. Cancellation.
+15. Expired draft.
+16. Duplicate confirmation.
+17. Telegram update redelivery.
+18. Backend timeout.
+19. Retry without duplicate posting.
+20. Website transaction synchronization.
+21. English messages.
+22. Bangla messages.
+
+Use isolated test data and mock Telegram updates.
+
+Do not use real production financial records.
+
+## 17. Documentation
+
+Create:
+
+docs/24-telegram-income-expense-entry.md
+
+Document:
+
+- Supported commands.
+- Guided transaction flows.
+- API integration.
+- Account and category selection.
+- Amount validation.
+- Confirmation process.
+- Pending state management.
+- Idempotency.
+- Error handling.
+- Synchronization.
+- Testing results.
+
+## 18. Strict Scope Restrictions
+
+Do not implement:
+
+- Transfers (Task 20).
+- Balance queries.
+- Financial summaries.
+- Natural-language transaction parsing.
+- Admin commands.
+- Investment transactions.
+- Advanced budgets.
+- Savings goals.
+- Recurring transactions.
+- Automatic currency conversion.
+- New account-creation channels.
+- Direct Supabase access from the bot.
+- Changes to the existing ledger architecture.
+- Production financial writes.
+
+## 19. Completion Report
+
+Report:
+
+1. Commands implemented.
+2. Income flow.
+3. Expense flow.
+4. Account selection.
+5. Category selection.
+6. Confirmation workflow.
+7. Backend API integration.
+8. Idempotency implementation.
+9. Pending-state expiration.
+10. English and Bangla support.
+11. Automated test results.
+12. Docker build result.
+13. Website synchronization verification.
+14. Documentation created.
+15. Confirmation that all transactions use the existing financial engine.
+16. Confirmation that no production financial records were modified.
+
+DONE
+

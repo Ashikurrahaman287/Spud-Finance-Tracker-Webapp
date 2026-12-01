@@ -194,6 +194,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@finance-tracker/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@supabase/ssr':
         specifier: 0.12.7
         version: 0.12.7(@supabase/supabase-js@2.120.0)

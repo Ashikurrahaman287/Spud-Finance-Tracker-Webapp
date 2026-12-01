@@ -1,0 +1,484 @@
+# TASK 20 — Finance Tracker: Telegram Transfers, Balance Checks & Financial Summaries
+
+## Role
+
+Act as a Senior Python Backend Engineer and Financial Systems Engineer specializing in aiogram, financial ledgers, Supabase, transaction integrity and multi-tenant SaaS architecture.
+
+Implement Telegram-based account transfers, balance inquiries, transaction history and daily/monthly financial summaries.
+
+All financial information must come from the existing Finance Tracker backend and database.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before making changes, inspect:
+
+1. Tasks 01–19 documentation.
+2. Telegram bot foundation from Task 17.
+3. Telegram identity integration from Task 18.
+4. Telegram income/expense implementation from Task 19.
+5. Financial engine and ledger from Task 10.
+6. Financial account management from Task 13.
+7. Transaction management from Task 14.
+8. Transfers and transaction history from Task 15.
+9. Categories and reports from Task 16.
+10. Backend API authentication and RLS.
+
+If Task 19 is incomplete, do not build an independent financial transaction system.
+
+Reuse existing services, API clients, schemas and conventions.
+
+## 2. Architecture Rules
+
+The architecture remains:
+
+Telegram → aiogram Bot → Trusted Internal API → Existing Financial Services → Supabase PostgreSQL
+
+Mandatory:
+
+- Supabase remains the single source of truth.
+- No direct database writes from the bot.
+- No Supabase service-role key in the bot.
+- No duplicate financial business logic in Python.
+- Resolve Telegram identity and workspace server-side.
+- Never trust arbitrary user IDs or account IDs.
+- All financial writes must use the existing financial engine.
+
+## 3. Transfer Commands
+
+Implement:
+
+/transfer
+
+Also support concise input where safe:
+
+/transfer 1000 Cash bKash
+
+If the command is incomplete or ambiguous, start a guided flow.
+
+### Guided transfer flow
+
+1. Select source account.
+2. Select destination account.
+3. Enter amount.
+4. Enter optional description.
+5. Review transfer.
+6. Confirm or cancel.
+
+Display a confirmation summary:
+
+- Source account.
+- Destination account.
+- Amount.
+- Currency.
+- Date.
+- Description.
+
+Require explicit confirmation before posting.
+
+### Transfer validation
+
+Validate:
+
+- Source and destination are different.
+- Both accounts belong to the authorized workspace.
+- Both accounts are active.
+- Amount is positive.
+- Currency is supported.
+- User is authorized to transact on both accounts.
+- Sufficient balance is enforced only according to the existing account policy.
+
+For same-currency transfers:
+
+- Create one transfer transaction.
+- Create a negative source ledger entry.
+- Create a positive destination ledger entry.
+- Execute atomically.
+- Do not count the transfer as income or expense.
+
+For cross-currency transfers:
+
+- Use the existing explicit FX transfer model only if fully implemented and tested.
+- Require source amount, destination amount, exchange rate, precision and rounding details.
+- Never invent an exchange rate.
+- If the backend does not support cross-currency transfers safely, reject them with a clear explanation.
+
+### Transfer reliability
+
+Use backend idempotency.
+
+A Telegram retry or repeated confirmation must never produce a duplicate transfer.
+
+If the backend times out, check the existing operation result before asking the user to retry.
+
+## 4. Balance Commands
+
+Implement:
+
+/balance
+
+/account
+
+/accounts
+
+Allow a user to see:
+
+- Individual account balance.
+- All active account balances.
+- Account currency.
+- Account name and type.
+- Asset and liability classifications where supported.
+
+### Balance rules
+
+Calculate balances from the existing ledger:
+
+Opening balance + SUM(posted account entries)
+
+Requirements:
+
+- Do not trust cached values without reconciliation.
+- Exclude drafts and voided transactions.
+- Apply reversal entries correctly.
+- Do not double-count reversed transactions.
+- Use the existing liability sign convention.
+- Show assets and liabilities separately where appropriate.
+- Never combine different currencies as if they were equivalent.
+
+Example:
+
+Cash: ৳5,000
+
+bKash: ৳3,500
+
+Bank: ৳12,000
+
+Total BDT assets: ৳20,500
+
+If the user has USD or another currency account, display a separate currency section.
+
+Do not perform automatic currency conversion.
+
+## 5. Daily and Monthly Summary
+
+Implement:
+
+/summary
+
+/summary today
+
+/summary week
+
+/summary month
+
+/summary lastmonth
+
+Use the user's configured timezone to determine date boundaries.
+
+Support English and Bangla.
+
+### Summary information
+
+Display:
+
+- Total income.
+- Total expenses.
+- Net cash flow.
+- Income by category.
+- Expenses by category.
+- Number of income transactions.
+- Number of expense transactions.
+- Optional top expense categories.
+
+### Financial calculation rules
+
+- Include only posted transactions.
+- Exclude drafts and voided transactions.
+- Handle reversals correctly.
+- Exclude transfers from income and expense.
+- Exclude opening balances from income.
+- Use the existing report calculation logic wherever possible.
+- Keep currencies separate.
+- Do not calculate investment returns or investment performance.
+
+For each currency:
+
+Net cash flow = Income − Expenses
+
+Do not combine different currency totals.
+
+## 6. Recent Transaction History
+
+Implement:
+
+/recent
+
+/history
+
+Allow users to see their latest transactions.
+
+Display:
+
+- Date.
+- Type.
+- Amount.
+- Currency.
+- Account.
+- Category.
+- Description.
+- Source (Telegram or website).
+
+Show a reasonable default number of transactions, such as 10.
+
+Support pagination or a "Show more" action.
+
+Never download the user's entire transaction history to the bot.
+
+All filtering and pagination must happen server-side.
+
+Transfers should appear as one transaction with source and destination details, not as two unrelated transactions.
+
+## 7. Backend API Integration
+
+Reuse the existing internal API structure.
+
+Suggested operations:
+
+GET /api/internal/v1/telegram/accounts
+
+GET /api/internal/v1/telegram/accounts/{account_id}/balance
+
+GET /api/internal/v1/telegram/balances
+
+POST /api/internal/v1/telegram/transfers
+
+GET /api/internal/v1/telegram/summary
+
+GET /api/internal/v1/telegram/transactions/recent
+
+Adapt these to the approved API conventions.
+
+Every request must:
+
+- Authenticate the bot service.
+- Resolve the Telegram identity server-side.
+- Resolve the authorized workspace server-side.
+- Validate access to requested accounts.
+- Apply RLS and authorization.
+- Use pagination where applicable.
+- Return only the data required by the bot.
+
+For writes, require idempotency and use the existing financial engine.
+
+For reads, use server-side aggregation and avoid N+1 queries.
+
+## 8. Telegram Interface and Conversation Management
+
+Use inline keyboards for:
+
+- Selecting accounts.
+- Selecting source and destination accounts.
+- Selecting date ranges.
+- Confirming transfers.
+- Cancelling operations.
+- Viewing more history.
+
+Support:
+
+- English.
+- বাংলা.
+
+Use the saved user language preference.
+
+All pending transfer drafts must have:
+
+- User isolation.
+- Expiration.
+- Validated state transitions.
+- Revalidation before posting.
+- Safe cancellation.
+
+A bot restart must not result in an unconfirmed transfer being posted.
+
+## 9. Security and Reliability
+
+Protect against:
+
+- Cross-user balance access.
+- Unauthorized account selection.
+- Duplicate transfer submissions.
+- Replayed Telegram updates.
+- Repeated confirmations.
+- Expired drafts.
+- Internal API spoofing.
+- Arbitrary workspace IDs.
+- Data leakage through logs.
+- Large history requests.
+- Cross-currency calculation mistakes.
+
+Never expose another user's financial information.
+
+Never log complete private financial summaries unnecessarily.
+
+## 10. Natural-Language Transaction Entry
+
+Implement a limited natural-language input interface only if the existing income/expense flow is stable.
+
+Examples:
+
+"I spent 250 taka on lunch."
+
+"Received 5000 from freelancing."
+
+"আজ দুপুরে ২৫০ টাকা খরচ করেছি।"
+
+"ফ্রিল্যান্সিং থেকে ৫০০০ টাকা পেয়েছি।"
+
+Requirements:
+
+1. Parse the user's message into a proposed transaction.
+2. Identify whether it is income or expense.
+3. Extract amount, currency, category, description and date where possible.
+4. Ask follow-up questions when information is missing or ambiguous.
+5. Show a complete confirmation summary.
+6. Only post after explicit user confirmation.
+7. Use the same backend API and financial engine as Task 19.
+
+Do not assume an ambiguous number represents a particular currency or account.
+
+Do not invent missing transaction details.
+
+Do not post transactions automatically.
+
+### Natural-language implementation constraint
+
+Start with deterministic parsing and well-defined patterns.
+
+If an external AI provider is considered:
+
+- Do not make it mandatory for core bot functionality.
+- Do not send complete financial history to an AI provider.
+- Do not expose credentials or account identifiers.
+- Do not let an AI model execute financial operations.
+- Treat model output as an untrusted draft requiring validation and confirmation.
+- Document any additional costs and external data-sharing implications.
+
+If safe parsing cannot be completed within this task, implement the deterministic parser for common cases and document limitations.
+
+## 11. Testing
+
+Create automated tests covering:
+
+### Transfers
+
+1. Successful same-currency transfer.
+2. Source and destination are identical.
+3. Different workspace accounts.
+4. Archived account rejection.
+5. Invalid amount.
+6. Insufficient balance where applicable.
+7. Cross-currency transfer rejection when unsupported.
+8. Atomic rollback.
+9. Duplicate confirmation.
+10. Telegram update redelivery.
+11. Backend timeout and retry.
+
+### Balances
+
+12. Correct account balance.
+13. Opening balance calculation.
+14. Posted income.
+15. Posted expense.
+16. Transfer effects.
+17. Reversal handling.
+18. Archived account behavior.
+19. Multiple currencies.
+20. Liability classification.
+
+### Summaries and history
+
+21. Daily summary.
+22. Weekly summary.
+23. Monthly summary.
+24. Timezone boundaries.
+25. Transfer exclusion.
+26. Reversal handling.
+27. Category breakdown.
+28. Recent history pagination.
+29. User isolation.
+30. English and Bangla output.
+
+### Natural language
+
+31. Common English expense.
+32. Common English income.
+33. Common Bangla expense.
+34. Common Bangla income.
+35. Missing amount.
+36. Ambiguous category.
+37. Unsupported currency.
+38. Confirmation before posting.
+39. Invalid parser output.
+
+Use isolated test data and mock Telegram updates.
+
+## 12. Documentation
+
+Create:
+
+docs/25-telegram-transfers-balances-and-summaries.md
+
+Document:
+
+- Commands.
+- Transfer workflow.
+- Balance calculation.
+- Summary calculation.
+- Transaction history.
+- API integration.
+- Natural-language parser.
+- Currency handling.
+- Timezone handling.
+- Idempotency.
+- Security.
+- Testing results.
+- Known limitations.
+
+## 13. Strict Scope Restrictions
+
+Do not implement:
+
+- Admin dashboard.
+- Admin commands.
+- Investment features.
+- Advanced budgeting.
+- Savings goals.
+- Recurring transactions.
+- Automatic currency conversion.
+- New account creation channels.
+- Direct database access from the bot.
+- Changes to the ledger architecture.
+- Production financial writes.
+
+## 14. Completion Report
+
+Report:
+
+1. Transfer commands and flow.
+2. Same-currency transfer implementation.
+3. Cross-currency behavior.
+4. Balance commands.
+5. Balance calculation source.
+6. Daily/weekly/monthly summaries.
+7. Recent history and pagination.
+8. Natural-language functionality and limitations.
+9. API endpoints.
+10. Security and idempotency.
+11. Test results.
+12. Docker build result.
+13. English and Bangla support.
+14. Documentation created.
+15. Confirmation that website and Telegram show the same financial data.
+16. Confirmation that no production financial records were modified.
+
+DONE
+

@@ -1,0 +1,426 @@
+# TASK 21 — Finance Tracker: Telegram Bot Security, Reliability & Production Hardening
+
+## Role
+
+Act as a Senior Security Engineer, Python Infrastructure Engineer and Backend Reliability Architect.
+
+Your responsibility is to audit and harden the complete Finance Tracker Telegram bot before moving to admin and platform development.
+
+Do not introduce unnecessary infrastructure or paid services.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Inspect Tasks 01–20, especially:
+
+- Telegram bot foundation (Task 17).
+- Telegram identity and onboarding (Task 18).
+- Income and expense entry (Task 19).
+- Transfers, balances and summaries (Task 20).
+- Internal API authentication.
+- Financial engine and ledger.
+- Idempotency implementation.
+- Dockerfile and Docker Compose.
+- Existing logging and monitoring.
+- Automated tests.
+
+Identify security weaknesses and reliability gaps before editing.
+
+Produce a short audit report first.
+
+Do not assume that a feature is secure simply because it has a test.
+
+## 2. Telegram Update Deduplication
+
+Implement durable duplicate-update protection.
+
+Requirements:
+
+- Every incoming Telegram update must have a unique update ID.
+- Store or track processed updates using the existing bot update architecture.
+- Prevent concurrent processing of the same update.
+- Handle Telegram redelivery safely.
+- Distinguish processing, completed and failed states.
+- Support safe retry after temporary failure.
+- Never process a financial operation twice.
+
+A Telegram update being received does not automatically mean its financial operation succeeded.
+
+Use database-backed idempotency for financial operations. In-memory tracking alone is insufficient.
+
+## 3. Financial Operation Idempotency
+
+Audit all financial bot operations:
+
+- Income.
+- Expense.
+- Transfer.
+- Reversal, if exposed through the bot.
+
+Ensure every confirmed financial operation has a stable idempotency key.
+
+Requirements:
+
+- Duplicate request with identical payload returns the original result.
+- Reuse of the same key with a different payload is rejected.
+- Network timeouts must not produce duplicate entries.
+- Bot restarts must not lose operation identity.
+- Backend financial services remain the final authority.
+
+Test repeated confirmations, repeated Telegram updates and concurrent requests.
+
+## 4. Telegram Identity and Authorization
+
+Review:
+
+- Telegram numeric user ID verification.
+- Internal bot-to-backend authentication.
+- Identity-to-Supabase-user mapping.
+- Workspace authorization.
+- Account and category ownership.
+- Admin role separation.
+
+Mandatory:
+
+- Never trust user IDs submitted in message text.
+- Never trust arbitrary workspace IDs.
+- Never authorize based on Telegram username.
+- Never allow a bot user to impersonate another user.
+- Never expose the service-role key.
+- Never allow public clients to invoke internal provisioning operations.
+- Never permit ordinary users to escalate privileges.
+
+If an account is unlinked or restricted, deny financial operations safely.
+
+## 5. Internal API Security
+
+Audit all internal bot API requests.
+
+Implement or improve:
+
+- Strong service-to-service authentication.
+- Secret rotation procedure.
+- Request validation.
+- Request size limits.
+- Reasonable request timeouts.
+- Secure error responses.
+- Rate limiting.
+- Replay protection where appropriate.
+- Request correlation IDs.
+
+If a shared secret is currently used, document its limitations and rotation strategy. Do not claim that a static shared secret alone provides replay protection.
+
+Never put internal secrets in:
+
+- Telegram messages.
+- Bot logs.
+- GitHub.
+- Docker images.
+- Public environment variables.
+- Error responses.
+
+## 6. Rate Limiting and Abuse Prevention
+
+Introduce configurable limits for:
+
+- Repeated `/start` attempts.
+- Invalid pairing attempts.
+- Account setup attempts.
+- Transaction creation attempts.
+- Repeated failed confirmations.
+- Excessive balance/history queries.
+- Malformed commands.
+
+Use a reliable shared or backend-enforced mechanism.
+
+Do not rely on process-local in-memory counters as the only production protection when multiple instances or restarts are possible.
+
+Avoid blocking legitimate users unnecessarily.
+
+Return understandable messages when a limit is reached.
+
+## 7. Pending Transaction Security
+
+Audit the state of all pending operations.
+
+Requirements:
+
+- Every pending transaction belongs to one verified Telegram identity.
+- Pending states expire.
+- Confirmations are bound to the exact pending operation.
+- Expired confirmations cannot post.
+- Cancelled drafts cannot be posted.
+- User switching or concurrent conversations cannot mix drafts.
+- Account/category ownership is revalidated before posting.
+- A pending operation must never be treated as a posted transaction.
+
+Use durable backend state where necessary for operations that must survive bot restarts.
+
+Do not rely on FSM memory for financial correctness.
+
+## 8. Logging and Audit Events
+
+Implement structured application logging.
+
+Include useful metadata:
+
+- Timestamp.
+- Log level.
+- Environment.
+- Request correlation ID.
+- Telegram update ID where appropriate.
+- Internal operation ID.
+- Handler name.
+- Outcome.
+- Error category.
+- Processing duration.
+
+Never log:
+
+- Passwords.
+- Setup links.
+- Pairing tokens.
+- Access or refresh tokens.
+- Internal service secrets.
+- Full financial records.
+- Sensitive user profile data.
+
+Financial audit events must be generated by the trusted backend, not fabricated by bot-side logging.
+
+Separate:
+
+1. Operational logs.
+2. Security events.
+3. Financial audit events.
+
+Document retention and access requirements.
+
+## 9. Error Handling and Recovery
+
+Handle:
+
+- Telegram API downtime.
+- Supabase/backend downtime.
+- Network timeouts.
+- Rate limits.
+- Invalid API responses.
+- Temporary service errors.
+- Bot process interruption.
+- Database constraint violations.
+
+Requirements:
+
+- Use bounded retries with exponential backoff and jitter.
+- Retry only operations that are safe to retry.
+- Do not blindly retry non-idempotent financial operations.
+- Respect Telegram retry-after information.
+- Avoid exposing internal stack traces.
+- Provide user-friendly messages.
+- Log sufficient diagnostic information without sensitive data.
+
+For an uncertain financial operation, check its backend idempotency result before attempting another write.
+
+## 10. Long-Polling Reliability
+
+Task 17 selected long polling.
+
+Preserve that architecture.
+
+Requirements:
+
+- One active polling process per bot token.
+- Graceful startup.
+- Graceful shutdown.
+- Handle SIGTERM and SIGINT.
+- Close HTTP clients and database-related resources cleanly.
+- Handle temporary Telegram connectivity failures.
+- Prevent overlapping polling instances.
+- Document safe restart procedures.
+
+Do not move the bot into Vercel serverless functions.
+
+## 11. Docker Security
+
+Review and harden:
+
+- Dockerfile.
+- Docker Compose.
+- Python dependencies.
+- Container user.
+- Filesystem permissions.
+- Environment variable handling.
+- Logging configuration.
+- Health checks.
+- Restart behavior.
+
+Requirements:
+
+- Run as a non-root user.
+- Use a minimal appropriate base image.
+- Pin or constrain dependencies appropriately.
+- Do not copy `.env` files into images.
+- Do not bake secrets into build arguments.
+- Use `.dockerignore`.
+- Avoid unnecessary exposed ports.
+- Configure graceful shutdown.
+- Provide container health checks.
+- Keep logs on stdout/stderr for the hosting platform to collect.
+
+Do not add Kubernetes, Redis, Kafka or additional services without a demonstrated requirement.
+
+## 12. Health and Monitoring
+
+Provide safe operational health checks.
+
+Monitor:
+
+- Bot process health.
+- Telegram connectivity.
+- Backend API availability.
+- Last successful polling activity.
+- Failed update processing.
+- Financial operation failures.
+- Processing latency.
+- Repeated authorization failures.
+
+Do not expose sensitive operational details through a public endpoint.
+
+A health check must not reveal bot tokens, user records or financial information.
+
+Provide an operator-facing diagnostic procedure.
+
+## 13. Dependency and Code Security
+
+Review Python dependencies.
+
+Requirements:
+
+- Identify known vulnerable packages.
+- Update compatible dependencies where appropriate.
+- Avoid unnecessary dependencies.
+- Check for unsafe deserialization.
+- Validate incoming message content.
+- Avoid shell execution from user-controlled input.
+- Review exception handling.
+- Review sensitive data handling.
+- Run available security and static-analysis tools.
+
+Document any unresolved vulnerabilities rather than hiding them.
+
+## 14. Operational Documentation
+
+Create:
+
+docs/26-telegram-bot-security-and-reliability.md
+
+Include:
+
+- Security architecture.
+- Telegram update deduplication.
+- Financial idempotency.
+- Rate-limiting policy.
+- Internal API authentication.
+- Secret rotation.
+- Logging policy.
+- Retry behavior.
+- Restart procedures.
+- Docker deployment.
+- Health monitoring.
+- Incident response.
+- Known limitations.
+
+Also update the root README with basic bot operation instructions.
+
+## 15. Automated Security and Reliability Testing
+
+Create tests for:
+
+1. Duplicate Telegram update.
+2. Concurrent update processing.
+3. Duplicate income confirmation.
+4. Duplicate expense confirmation.
+5. Duplicate transfer confirmation.
+6. Same idempotency key with different payload.
+7. Network timeout during financial write.
+8. Safe retry after timeout.
+9. Invalid Telegram identity.
+10. Unauthorized internal API request.
+11. Pairing-token replay.
+12. Rate-limit enforcement.
+13. Expired pending operation.
+14. Cancelled transaction confirmation.
+15. Cross-user access attempt.
+16. Secret redaction in logs.
+17. Telegram API downtime.
+18. Backend API downtime.
+19. Graceful shutdown.
+20. Container health check.
+21. Non-root container execution.
+22. Missing environment variables.
+23. Bot restart recovery.
+24. Multiple-poller conflict handling.
+
+Use isolated test identities and mocked external services.
+
+Never run destructive tests against production.
+
+## 16. Deployment Preparation
+
+Prepare the bot for a VPS deployment.
+
+Provide:
+
+- Required environment variables.
+- Docker build instructions.
+- Docker Compose startup instructions.
+- Restart instructions.
+- Log inspection instructions.
+- Health-check instructions.
+- Secret rotation instructions.
+- Backup and recovery considerations for durable bot state.
+
+Do not deploy to a real production VPS unless explicitly authorized.
+
+Do not use Vercel for long-running Telegram polling.
+
+The website remains independently deployable on a compatible Vercel setup or VPS.
+
+## 17. Strict Scope Restrictions
+
+Do not:
+
+- Build the admin dashboard.
+- Add admin financial-record access.
+- Introduce new account creation methods.
+- Modify the financial ledger design.
+- Add investment functionality.
+- Add advanced budgeting.
+- Add savings goals.
+- Add recurring transactions.
+- Introduce unnecessary infrastructure.
+- Modify production financial records.
+- Remove existing functionality to simplify security tests.
+
+## 18. Completion Report
+
+Report:
+
+1. Audit findings.
+2. Security weaknesses fixed.
+3. Telegram update deduplication.
+4. Financial idempotency.
+5. Internal API security.
+6. Rate-limiting implementation.
+7. Pending-operation protection.
+8. Logging and redaction.
+9. Retry and recovery behavior.
+10. Docker hardening.
+11. Health monitoring.
+12. Dependency audit.
+13. Automated security test results.
+14. Docker build result.
+15. Documentation created.
+16. Remaining risks.
+17. Confirmation that no production financial data was modified.
+
+DONE
+

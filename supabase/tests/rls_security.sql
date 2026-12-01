@@ -162,13 +162,11 @@ BEGIN
     RAISE EXCEPTION 'Transaction RPC did not derive creator from auth.uid()';
   END IF;
 
-  v_workspace := public.create_workspace('RLS RPC workspace', 'personal', 'UTC', 'BDT');
-  IF NOT EXISTS (
-    SELECT 1 FROM public.workspace_members
-    WHERE workspace_id = v_workspace AND user_id = auth.uid() AND role = 'owner' AND status = 'active'
-  ) THEN
-    RAISE EXCEPTION 'Workspace RPC did not atomically create owner membership';
-  END IF;
+  BEGIN
+    PERFORM public.create_workspace('RLS RPC workspace', 'personal', 'UTC', 'BDT');
+    RAISE EXCEPTION 'Workspace creation is unexpectedly executable';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END;
 $$;
 RESET ROLE;

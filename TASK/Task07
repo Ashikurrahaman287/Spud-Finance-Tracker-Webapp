@@ -1,0 +1,352 @@
+# TASK 07 — Finance Tracker: User Profiles, Settings & Workspace Onboarding
+
+## Role
+
+Act as a Senior Full-Stack Engineer and Supabase Database Architect.
+
+Implement the user profile, preferences, workspace initialization and onboarding system.
+
+Follow the approved architecture and completed Tasks 01–06.
+
+## 1. Mandatory Business Rules
+
+These rules are non-negotiable:
+
+1. User accounts can ONLY be created through the official Telegram bot.
+2. Website registration is prohibited.
+3. Task 07 must not introduce any alternative account-creation flow.
+4. Each newly provisioned user receives one private default workspace.
+5. Each user's financial data remains isolated.
+6. The authenticated Supabase user UUID is the permanent identity.
+7. Telegram numeric ID remains the external Telegram identity.
+8. Users cannot change their own roles or security privileges.
+
+Do not implement multiple-workspace management unless the approved architecture explicitly requires it.
+
+## 2. Pre-Implementation Inspection
+
+Before editing:
+
+- Inspect Tasks 01–06 documentation.
+- Inspect profiles, user_settings, workspaces and workspace_members tables.
+- Inspect existing migrations and triggers.
+- Inspect RLS policies.
+- Inspect authentication and account provisioning implementation.
+- Identify whether Task 06 already creates profiles.
+- Identify whether any provisioning process creates workspaces.
+
+Avoid duplicate profile or workspace creation.
+
+If Task 06 is incomplete, stop and report the missing prerequisite.
+
+## 3. Profile Management
+
+Implement the user profile functionality.
+
+Profile information may include:
+
+- Full name.
+- Display name.
+- Profile avatar URL (optional).
+- Preferred language.
+- Account creation date.
+- Onboarding completion status.
+
+Requirements:
+
+- Every profile must be associated with one Supabase Auth user UUID.
+- Users can view and update only permitted fields in their own profile.
+- User IDs must never be editable.
+- Roles and administrative permissions must never be editable through profile updates.
+- Telegram identity fields must not be user-editable.
+- Validate all inputs.
+- Prevent arbitrary profile ownership changes.
+
+Do not duplicate authentication credentials in the profile table.
+
+## 4. Default Workspace Creation
+
+Each new user must receive one private default workspace.
+
+Workspace requirements:
+
+- UUID primary key.
+- Workspace owner.
+- Workspace name.
+- Default currency.
+- Created timestamp.
+- Workspace status.
+
+Suggested default workspace name:
+
+"My Finance"
+
+Requirements:
+
+- Workspace creation must happen through a trusted server-side onboarding/provisioning operation.
+- Workspace creation must be idempotent.
+- Repeated requests must not create duplicate default workspaces.
+- The user must become the workspace owner/member.
+- Workspace membership must follow Task 05 authorization policies.
+- Users must not be able to assign themselves arbitrary workspace ownership.
+- A user must not be able to join another user's private workspace without an authorized invitation mechanism.
+
+If Task 06 already has a provisioning workflow, integrate workspace creation into its approved lifecycle without creating competing mechanisms.
+
+## 5. User Preferences
+
+Implement settings for:
+
+### Currency
+
+Initial supported currencies should include:
+
+- BDT
+- USD
+- EUR
+- GBP
+- INR
+- AED
+- SGD
+- MYR
+- JPY
+- CAD
+- AUD
+
+Use ISO 4217 currency codes.
+
+Default currency:
+
+BDT
+
+The user must be able to change the preferred currency later.
+
+IMPORTANT:
+
+Changing the preferred currency must not automatically convert existing financial records.
+
+Never add different currencies together without an explicit foreign-exchange conversion.
+
+### Timezone
+
+Allow users to select a valid IANA timezone.
+
+Suggested initial default:
+
+Asia/Dhaka
+
+Do not hardcode timezone offsets because daylight-saving rules vary.
+
+Store timestamps in UTC and convert them for display.
+
+### Language
+
+Prepare language preferences for:
+
+- English
+- বাংলা (Bangla)
+
+The application may initially display English while preserving the language preference architecture.
+
+## 6. Onboarding Interface
+
+Create:
+
+`/onboarding`
+
+This page is exclusively for authenticated, already-provisioned users.
+
+Onboarding steps:
+
+1. Confirm profile name.
+2. Configure preferred currency.
+3. Configure timezone.
+4. Choose interface language.
+5. Confirm workspace name.
+6. Finish onboarding.
+
+Requirements:
+
+- Responsive interface.
+- Clear progress indicator.
+- Form validation.
+- Save progress safely.
+- Handle incomplete onboarding.
+- Prevent unauthenticated access.
+- Prevent completed users from unnecessarily repeating onboarding.
+- Do not create an account from this page.
+
+If the authenticated account has no valid workspace, use a secure server-side recovery/initialization path. Never allow arbitrary workspace creation through client-supplied ownership IDs.
+
+## 7. Settings Interface
+
+Create:
+
+`/settings`
+
+Prepare sections:
+
+- Profile settings.
+- General preferences.
+- Currency.
+- Timezone.
+- Language.
+- Workspace information.
+
+Users may update permitted settings.
+
+Do not implement subscription management, advanced permissions or multi-workspace administration.
+
+## 8. Onboarding State Management
+
+Define reliable onboarding states.
+
+Suggested states:
+
+- pending
+- in_progress
+- completed
+
+Requirements:
+
+- Persist completion status.
+- Do not rely only on browser localStorage.
+- Validate onboarding completion server-side.
+- Ensure users cannot mark onboarding complete without the required configuration.
+- Handle repeated requests safely.
+
+## 9. Database and RLS
+
+Review whether existing tables support all requirements.
+
+Only add migrations if necessary.
+
+Requirements:
+
+- Preserve existing schema.
+- Add appropriate constraints and indexes.
+- Enforce workspace ownership and membership.
+- Prevent cross-user access.
+- Preserve Task 05 RLS security.
+- Avoid permissive policies.
+- Never allow users to edit their own administrative role.
+- Protect Telegram identity fields.
+
+Do not edit previously applied migrations.
+
+## 10. API and Server-Side Operations
+
+Use the existing API architecture.
+
+Implement secure operations for:
+
+- Retrieving the current user's profile.
+- Updating permitted profile fields.
+- Retrieving workspace information.
+- Updating workspace settings.
+- Updating user preferences.
+- Completing onboarding.
+
+Every operation must derive the user identity from a verified authenticated session.
+
+Never trust user_id or owner_id supplied by the frontend.
+
+Validate all inputs on the server.
+
+## 11. Initial Financial Account Preparation
+
+Prepare the onboarding experience for the next task.
+
+Do not create actual financial account-management functionality here.
+
+You may show a simple completion message indicating that the user will configure their cash, bank and mobile-wallet accounts next.
+
+## 12. Vercel Compatibility
+
+Maintain compatibility with Vercel Hobby's technical constraints for development and personal testing.
+
+- No persistent background workers.
+- No unnecessary paid Vercel features.
+- No long-running processes.
+- Keep deployment portable to VPS hosting.
+
+Vercel Hobby is restricted to personal/non-commercial use; do not assume it can host commercial production.
+
+## 13. Testing
+
+Test:
+
+1. Existing Telegram-provisioned user can complete onboarding.
+2. Unauthenticated visitor cannot access onboarding.
+3. No registration functionality is introduced.
+4. Default workspace is created exactly once.
+5. Duplicate onboarding requests do not create duplicates.
+6. User A cannot access User B's workspace.
+7. Users cannot change workspace ownership.
+8. Users cannot change their roles.
+9. Currency preferences save correctly.
+10. Currency changes do not modify historical transaction values.
+11. Timezone settings save correctly.
+12. Language settings save correctly.
+13. Incomplete onboarding resumes correctly.
+14. Completed onboarding does not repeat unnecessarily.
+15. RLS remains enforced.
+
+Use isolated test accounts.
+
+Do not modify production data.
+
+## 14. Documentation
+
+Create:
+
+`docs/12-user-profiles-and-workspace-onboarding.md`
+
+Document:
+
+- Profile architecture.
+- Workspace initialization.
+- Membership rules.
+- Currency preferences.
+- Timezone handling.
+- Language preferences.
+- Onboarding lifecycle.
+- RLS behavior.
+- API operations.
+- Known limitations.
+
+## 15. Strict Execution Rules
+
+Do not:
+
+- Add public registration.
+- Add Google signup.
+- Add email signup.
+- Implement the Telegram bot.
+- Build financial account management.
+- Build transaction management.
+- Build investment functionality.
+- Build advanced budgeting.
+- Build savings goals.
+- Implement admin functionality.
+- Introduce unrestricted workspace creation.
+- Deploy to production.
+
+## Completion Report
+
+Report:
+
+1. Profile functionality implemented.
+2. Workspace initialization architecture.
+3. Default workspace creation and idempotency.
+4. User preferences supported.
+5. Onboarding pages and workflow.
+6. Settings pages.
+7. Database migrations.
+8. RLS verification.
+9. Test results.
+10. Documentation created.
+11. Confirmation that Telegram-only account creation remains enforced.
+12. Confirmation that production services were not modified.
+
+DONE

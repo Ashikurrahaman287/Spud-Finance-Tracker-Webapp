@@ -1,0 +1,587 @@
+# TASK 23 — Finance Tracker: Admin Dashboard, User Management & Platform Analytics
+
+## Role
+
+Act as a Senior Full-Stack SaaS Engineer, Data Analytics Engineer and Security Architect specializing in Next.js, Supabase, PostgreSQL, RBAC and privacy-preserving platform analytics.
+
+Build the administrative dashboard and operational management interface for Finance Tracker.
+
+The dashboard must use the existing Task 22 authentication and permission architecture.
+
+Do not create a second admin authentication system.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before making changes, inspect:
+
+1. Tasks 01–22 documentation.
+2. Admin authentication and RBAC implementation from Task 22.
+3. Existing role definitions and permission matrix.
+4. Existing admin dashboard routes and layout.
+5. User profiles and workspace schema.
+6. Telegram identity and onboarding tables.
+7. Bot update and operational monitoring architecture.
+8. Activity and administrative audit logs.
+9. Financial reporting and aggregation services.
+10. Existing API authorization and RLS policies.
+
+Important: Inspect the actual Task 22 implementation rather than assuming its intended role hierarchy was implemented correctly.
+
+Verify the roles and permissions actually available. If the Support role or any other required role was omitted, resolve the permission model with a documented migration or correction before relying on it.
+
+If Task 22 security is incomplete, stop and report the blocker.
+
+## 2. Admin Dashboard Architecture
+
+Build the dashboard under the existing protected admin route.
+
+Suggested structure:
+
+/admin
+/admin/users
+/admin/activity
+/admin/bot
+/admin/security
+/admin/settings
+
+Reuse the existing application design system.
+
+Requirements:
+
+- Responsive sidebar navigation.
+- Mobile-friendly navigation.
+- Header with admin identity.
+- Role-aware navigation.
+- Loading states.
+- Empty states.
+- Error states.
+- Permission-denied states.
+- Server-side protected data loading.
+
+Do not rely on frontend visibility as authorization.
+
+Every API and administrative operation must verify permissions server-side.
+
+## 3. Admin Overview Dashboard
+
+Build an overview showing platform-wide metrics.
+
+### User metrics
+
+Display:
+
+- Total registered users.
+- New users today.
+- New users this week.
+- New users this month.
+- Active users in the last 7 days.
+- Active users in the last 30 days.
+- Suspended users.
+- Telegram-linked users.
+- Users with incomplete onboarding.
+
+Define active users using meaningful server-recorded activity, not merely successful page loads.
+
+Use consistent UTC storage and the user's configured dashboard timezone for date boundaries.
+
+### Growth analytics
+
+Create charts for:
+
+- Daily user registrations.
+- Weekly user registrations.
+- Monthly user registrations.
+- Active-user trends.
+
+Allow date-range selection where practical.
+
+All metrics must be calculated from real database records.
+
+Do not hardcode sample values in production components.
+
+## 4. Platform Activity Analytics
+
+Display aggregate operational activity, such as:
+
+- Total recorded financial transactions.
+- Income transaction count.
+- Expense transaction count.
+- Transfer count.
+- Telegram-originated transaction count.
+- Website-originated transaction count.
+- Daily transaction volume.
+- Monthly transaction volume.
+
+Important privacy restrictions:
+
+- Do not display individual transaction details.
+- Do not display transaction descriptions.
+- Do not display individual account balances.
+- Do not display individual users' financial histories.
+- Do not create an admin transaction browser.
+
+Where aggregate monetary values are shown, group by currency.
+
+Never add BDT, USD or other currencies together as though they were equivalent.
+
+If showing total platform-wide income and expenses, use privacy-preserving aggregate calculations and clearly label the reporting period and currency.
+
+Avoid exposing statistics for very small groups where an individual user's activity could be inferred. Use a minimum cohort threshold or suppress the breakdown when necessary.
+
+Transfers must not be counted as income or expenses.
+
+Reversals and voided transactions must follow the existing financial reporting rules.
+
+## 5. User Management
+
+Build:
+
+/admin/users
+
+The user management interface should display permitted account metadata.
+
+Suggested columns:
+
+- User ID (shortened display).
+- Display name.
+- Account creation date.
+- Account status.
+- Onboarding status.
+- Telegram linked status.
+- Last meaningful activity.
+- Workspace count, if permitted.
+
+Do not display:
+
+- Passwords.
+- Authentication tokens.
+- Private transaction descriptions.
+- Financial account balances.
+- Full financial records.
+- Sensitive personal information not required for administration.
+
+### Search and filters
+
+Implement:
+
+- Search by display name or permitted user identifier.
+- Filter by account status.
+- Filter by onboarding status.
+- Filter by Telegram linking status.
+- Filter by registration date.
+- Sort by registration date.
+- Sort by last activity.
+
+Use server-side pagination and filtering.
+
+Never load the entire user database into the browser.
+
+### User details
+
+Create a limited administrative user detail page.
+
+Display only authorized metadata:
+
+- Internal user identifier.
+- Display name.
+- Registration date.
+- Account status.
+- Onboarding completion.
+- Telegram connection status.
+- Workspace metadata where permitted.
+- Last activity.
+- Account restrictions.
+
+Do not display private financial data.
+
+## 6. User Account Status Management
+
+If supported by the existing authentication architecture, allow authorized administrators to:
+
+- View account status.
+- Suspend an account.
+- Reactivate an account.
+- Record a reason for the action.
+- Review previous status changes.
+
+Requirements:
+
+- Only authorized admin roles can perform these operations.
+- Require explicit confirmation before suspending a user.
+- Require a reason for suspension.
+- Record actor, target, timestamp and reason in admin audit logs.
+- Prevent unauthorized status changes.
+- Do not delete the user's account or financial records.
+- Do not change ownership of the user's workspace.
+- Ensure a suspended user cannot perform prohibited authenticated operations.
+- Revoke or invalidate sessions where the authentication architecture supports it.
+
+Super-admin restrictions and permission boundaries must remain enforced.
+
+If secure suspension cannot be implemented without compromising Supabase Auth or RLS, document the issue and leave the operation read-only.
+
+### Important account creation restriction
+
+Administrators must not be able to create ordinary user accounts.
+
+There must be no:
+
+- Create user button.
+- Admin user registration form.
+- Manual account provisioning shortcut.
+- Public provisioning endpoint.
+
+All new ordinary users must continue to originate exclusively through the official Telegram bot.
+
+## 7. Telegram Bot Monitoring
+
+Build:
+
+/admin/bot
+
+Display operational information:
+
+- Bot configured status.
+- Last successful heartbeat.
+- Last successful polling activity, if available.
+- Last processed update.
+- Updates processed.
+- Failed updates.
+- Pending or retryable update count, if tracked.
+- Recent bot errors.
+- Backend connectivity status.
+- Recent bot activity.
+
+Requirements:
+
+- Use real operational signals.
+- Do not display a bot as online merely because its token exists.
+- Distinguish configured, reachable, healthy and unavailable states.
+- Avoid exposing Telegram tokens.
+- Avoid exposing private user messages.
+- Avoid logging transaction details.
+
+The VPS-hosted bot should report health through a trusted, authenticated monitoring mechanism.
+
+Do not move long polling to Vercel.
+
+If Task 21 did not implement a reliable heartbeat mechanism, implement the minimum secure mechanism needed or document the missing dependency.
+
+## 8. Platform Health Monitoring
+
+Display operational health information where available:
+
+- Backend API availability.
+- Database connectivity.
+- Telegram bot health.
+- Recent API error counts.
+- Recent failed background operations.
+- Last successful health check.
+- System uptime or heartbeat information where reliably available.
+
+Use server-generated health data.
+
+Do not expose internal database connection strings, service credentials, infrastructure secrets or detailed stack traces.
+
+Do not introduce unnecessary monitoring services or paid dependencies.
+
+## 9. Security and Administrative Activity
+
+Build:
+
+/admin/activity
+
+/admin/security
+
+Display appropriate administrative and security events.
+
+Examples:
+
+- Admin login events.
+- Failed authorization attempts.
+- Role changes.
+- User suspension/reactivation.
+- Admin configuration changes.
+- Telegram provisioning failures.
+- Bot security events.
+- Internal API failures.
+
+Provide filters:
+
+- Event type.
+- Actor.
+- Date range.
+- Outcome.
+
+Requirements:
+
+- Server-side pagination.
+- Permission-controlled access.
+- Read-only audit records.
+- No sensitive token or password exposure.
+- No unrestricted access to financial records.
+- No ability to silently alter or delete audit history.
+
+Use existing audit tables and event architecture.
+
+Do not create duplicate audit systems without justification.
+
+## 10. Administrative Settings
+
+Build a limited settings page for platform-level configuration.
+
+Only implement settings already supported by the existing architecture.
+
+Examples:
+
+- Platform maintenance status.
+- Supported language configuration.
+- Operational configuration flags.
+- Admin notification preferences.
+
+Requirements:
+
+- Server-side permission checks.
+- Super-admin-only access for sensitive configuration.
+- Audit every change.
+- Validate values.
+- Do not expose secrets.
+- Do not introduce arbitrary environment-variable editing through the dashboard.
+
+Keep deployment secrets in the hosting environment, not in a browser-editable settings table.
+
+## 11. Backend API Architecture
+
+Reuse existing API conventions.
+
+Suggested admin endpoints:
+
+GET /api/admin/v1/overview
+
+GET /api/admin/v1/analytics/users
+
+GET /api/admin/v1/analytics/activity
+
+GET /api/admin/v1/users
+
+GET /api/admin/v1/users/{user_id}
+
+PATCH /api/admin/v1/users/{user_id}/status
+
+GET /api/admin/v1/bot/health
+
+GET /api/admin/v1/bot/activity
+
+GET /api/admin/v1/activity
+
+GET /api/admin/v1/security
+
+GET /api/admin/v1/settings
+
+PATCH /api/admin/v1/settings
+
+Adapt route names to the existing API architecture.
+
+For every endpoint:
+
+- Authenticate the admin server-side.
+- Resolve actual roles from trusted records.
+- Check the exact required permission.
+- Validate parameters.
+- Apply server-side pagination.
+- Use efficient SQL aggregation.
+- Avoid N+1 queries.
+- Avoid returning unnecessary personal information.
+- Return standardized responses.
+- Record sensitive administrative actions.
+
+Do not trust client-submitted actor IDs or permission values.
+
+## 12. Database and Query Performance
+
+Inspect existing indexes before adding new ones.
+
+Add indexes only where actual dashboard queries require them.
+
+Consider:
+
+- User registration timestamps.
+- Account status.
+- Onboarding status.
+- Telegram linking status.
+- Activity timestamps.
+- Bot update status.
+- Audit event timestamps.
+
+Requirements:
+
+- Avoid full table scans for common paginated queries where practical.
+- Use aggregate SQL rather than downloading transaction records.
+- Do not add materialized views or scheduled aggregation infrastructure unless justified.
+- Respect Supabase database resource limits.
+- Keep queries suitable for the chosen hosting plan.
+
+Document any known scaling limitations.
+
+## 13. Admin Role Permissions
+
+Use the actual RBAC architecture from Task 22.
+
+At minimum, enforce the intended separation:
+
+- Support: limited user support metadata and permitted operational information.
+- Admin: permitted platform management and analytics.
+- Super Admin: role management and sensitive platform configuration.
+
+If Task 22's implemented role model differs, document and reconcile it before exposing the dashboard.
+
+Do not assume every admin role can perform every operation.
+
+Do not grant access to private financial records as part of this task.
+
+## 14. Frontend Experience
+
+Implement a clean professional admin interface.
+
+Use:
+
+- Responsive cards.
+- Tables.
+- Charts.
+- Search.
+- Filters.
+- Pagination.
+- Confirmation dialogs.
+- Status indicators.
+- Loading skeletons.
+- Empty states.
+- Error messages.
+
+Reuse the existing Finance Tracker design system.
+
+Ensure usability on desktop and mobile.
+
+Provide accessible labels, keyboard navigation and clear status descriptions.
+
+## 15. Testing
+
+Create automated tests for:
+
+### Dashboard and analytics
+
+1. Correct total user count.
+2. New users today.
+3. New users this week.
+4. New users this month.
+5. Active users last 7 days.
+6. Active users last 30 days.
+7. Correct registration trends.
+8. Correct currency-separated aggregate calculations.
+9. Transfers excluded from income and expenses.
+10. Reversal handling.
+11. Small cohort suppression.
+
+### User management
+
+12. User list pagination.
+13. User search.
+14. Status filtering.
+15. Telegram-link filtering.
+16. Unauthorized user detail access.
+17. Successful authorized suspension.
+18. Unauthorized suspension rejected.
+19. Suspension audit event.
+20. Reactivation authorization.
+21. Ordinary user creation unavailable through admin.
+
+### Bot and platform monitoring
+
+22. Accurate heartbeat state.
+23. Stale heartbeat detection.
+24. Backend health failure.
+25. Bot error reporting.
+26. No Telegram secret exposure.
+
+### Security and privacy
+
+27. Support permissions.
+28. Admin permissions.
+29. Super-admin permissions.
+30. Regular user denied admin APIs.
+31. Private financial records inaccessible.
+32. Audit logs read-only.
+33. Server-side pagination.
+34. Sensitive data redaction.
+
+Use isolated test identities and non-production test data.
+
+## 16. Documentation
+
+Create:
+
+docs/28-admin-dashboard-and-platform-analytics.md
+
+Document:
+
+- Dashboard architecture.
+- User metrics definitions.
+- Activity metric definitions.
+- Aggregate financial statistics.
+- Privacy protections.
+- User management.
+- Account status operations.
+- Telegram monitoring.
+- Platform health.
+- Audit log access.
+- API endpoints.
+- RBAC requirements.
+- Database queries and indexes.
+- Testing results.
+- Known limitations.
+
+Update the root README with administrative dashboard access instructions.
+
+## 17. Strict Scope Restrictions
+
+Do not:
+
+- Add public registration.
+- Add admin-created ordinary user accounts.
+- Add another user-provisioning method.
+- Expose individual users' private financial records.
+- Build an admin transaction browser.
+- Allow administrators to edit users' financial transactions.
+- Allow administrators to change account balances.
+- Expose passwords or authentication tokens.
+- Add investment features.
+- Add advanced budgeting.
+- Add savings goals.
+- Add unnecessary paid services.
+- Modify production user records.
+- Deploy to production without explicit authorization.
+
+## 18. Completion Report
+
+Report:
+
+1. Admin dashboard pages completed.
+2. User analytics implemented.
+3. Activity analytics implemented.
+4. Aggregate financial metrics and currency handling.
+5. User management features.
+6. Account suspension/reactivation behavior.
+7. Telegram bot monitoring.
+8. Platform health monitoring.
+9. Administrative activity and security logs.
+10. Settings functionality.
+11. API endpoints created.
+12. RBAC and privacy verification.
+13. Database migrations and indexes.
+14. Automated test results.
+15. Build, lint and type-check results.
+16. Documentation created.
+17. Remaining limitations.
+18. Confirmation that ordinary user accounts can only be created through Telegram.
+19. Confirmation that private financial records are not exposed to administrators.
+20. Confirmation that no production data was modified.
+DONE

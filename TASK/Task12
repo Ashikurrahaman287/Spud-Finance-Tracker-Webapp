@@ -1,0 +1,435 @@
+# TASK 12 — Finance Tracker: User Dashboard & Financial Overview
+
+## Role
+
+Act as a Senior Full-Stack Engineer specializing in financial SaaS applications.
+
+Build the authenticated user's financial dashboard using the existing frontend, backend APIs, database schema, RLS policies and financial engine.
+
+This is a real financial application. All displayed figures must come from authorized, actual database records.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before editing anything:
+
+1. Inspect the approved documentation from Tasks 01–11.
+2. Inspect the existing application shell and design system.
+3. Inspect the dashboard route and placeholder.
+4. Inspect the financial database schema.
+5. Inspect the ledger and balance calculation implementation.
+6. Inspect API routes and validation contracts.
+7. Inspect RLS policies and workspace isolation.
+8. Inspect currency and timezone settings.
+9. Inspect existing tests.
+
+If the financial engine or required APIs are incomplete, stop and report what is missing. Do not invent replacement calculations.
+
+Preserve the existing architecture.
+
+## 2. Dashboard Layout
+
+Create a professional financial dashboard.
+
+Suggested structure:
+
+### Header
+
+Display:
+
+- Welcome message.
+- User's display name.
+- Current date in the user's configured timezone.
+- Date-range selector.
+- Optional refresh control.
+
+Use actual profile information.
+
+Do not fabricate user details.
+
+### Financial Overview
+
+Display:
+
+- Total assets.
+- Total liabilities.
+- Net worth.
+- Total income for the selected period.
+- Total expenses for the selected period.
+
+Important:
+
+Define the balance and sign conventions correctly.
+
+Net worth must distinguish assets and liabilities. Do not simply sum every account balance without considering account type.
+
+Do not count transfers as income or expenses.
+
+If the application cannot safely calculate a particular metric from the current schema, omit it and document the limitation.
+
+### Account Overview
+
+Display the user's financial accounts.
+
+Examples:
+
+- Cash.
+- Bank.
+- bKash.
+- Nagad.
+- Savings.
+- Credit cards.
+- Other assets.
+- Liabilities.
+
+Each account summary should include:
+
+- Account name.
+- Account type.
+- Currency.
+- Calculated balance.
+
+Use actual account records and ledger-derived balances.
+
+If there are many accounts, show a useful subset and provide navigation to the full accounts page.
+
+Do not expose another user's accounts.
+
+### Income and Expense Summary
+
+For the selected date range, display:
+
+- Total income.
+- Total expenses.
+- Net cash flow.
+- Percentage or absolute comparison with the previous equivalent period, only if correctly calculated.
+
+Use actual posted financial transactions.
+
+Exclude:
+
+- Draft transactions.
+- Voided transactions.
+- Reversed transactions as original financial activity when the reversal is included.
+- Internal transfers.
+
+Document how reversals are represented in the summaries to avoid double counting.
+
+### Cash Flow Chart
+
+Build a chart showing income and expenses over time.
+
+Requirements:
+
+- Support daily, weekly or monthly aggregation where appropriate.
+- Use the selected date range.
+- Distinguish income from expenses.
+- Handle empty datasets.
+- Use the user's currency and locale for display.
+- Avoid floating-point arithmetic for financial calculations.
+
+The chart must use aggregated real data from an authorized backend query.
+
+Do not download all transactions to the browser merely to calculate chart totals.
+
+### Recent Transactions
+
+Display a limited number of the user's latest transactions.
+
+Include:
+
+- Description.
+- Category.
+- Transaction type.
+- Account or accounts.
+- Date.
+- Amount.
+- Status where appropriate.
+
+For transfers, display the source and destination accounts correctly.
+
+Use clear visual distinctions between income, expense and transfer.
+
+Provide a link to the complete transaction history.
+
+### Spending by Category
+
+Show expense distribution by category for the selected period.
+
+Requirements:
+
+- Use actual posted expense records.
+- Group by category.
+- Handle uncategorized transactions.
+- Do not include transfers.
+- Show category names and totals.
+- Provide an empty state when there is no expense data.
+
+## 3. Date Range Filtering
+
+Provide sensible options:
+
+- Today.
+- This week.
+- This month.
+- Last month.
+- Last 30 days.
+- Last 90 days.
+- This year.
+- Custom range.
+
+Requirements:
+
+- Date calculations must respect the user's configured timezone.
+- Persist the selected range in URL search parameters where practical.
+- Validate custom date ranges.
+- Avoid querying beyond reasonable limits.
+- Refresh all dependent dashboard sections consistently.
+
+Use server-side validation of date inputs.
+
+## 4. Backend Dashboard API
+
+Inspect the existing API architecture and implement a suitable authenticated dashboard endpoint.
+
+Suggested endpoint:
+
+GET /api/v1/dashboard?from=...&to=...
+
+The response may contain:
+
+- Financial overview.
+- Account summaries.
+- Income and expense totals.
+- Cash flow series.
+- Recent transactions.
+- Category distribution.
+
+Use the established response and error conventions from Task 09.
+
+Requirements:
+
+- Authenticate the user server-side.
+- Resolve their permitted workspace through trusted session context.
+- Do not trust a client-supplied user ID.
+- Verify workspace membership.
+- Respect PostgreSQL RLS.
+- Validate date ranges.
+- Use efficient database aggregation.
+- Return only the information required by the dashboard.
+- Avoid N+1 queries.
+- Avoid unrestricted database access.
+
+If multiple workspaces are supported, use the currently selected authorized workspace. Do not silently combine financial data across unrelated workspaces.
+
+## 5. Financial Calculation Rules
+
+These rules are mandatory.
+
+### Account balances
+
+Use the financial engine's established balance calculation:
+
+Opening balance + SUM(posted account entries).
+
+Do not use a manually editable current_balance as the source of truth.
+
+### Income
+
+Count posted income transactions only.
+
+### Expenses
+
+Count posted expense transactions only.
+
+### Transfers
+
+Never classify internal transfers as income or expenses.
+
+### Reversals
+
+Respect the financial engine's reversal rules. Ensure reversed activity is not counted twice.
+
+### Multiple currencies
+
+Never add BDT, USD, EUR or other currencies together as if they were identical.
+
+Display currency-specific totals separately unless a documented exchange-rate conversion system exists.
+
+Do not invent exchange rates.
+
+### Liability and net worth
+
+Follow the account-type and sign conventions established in Task 10.
+
+Do not incorrectly add liabilities to assets.
+
+### Financial precision
+
+- Store and calculate monetary amounts using integer minor units.
+- Avoid JavaScript floating-point arithmetic for authoritative financial totals.
+- Format amounts using currency-aware formatting.
+- Respect currency exponent rules.
+
+## 6. Frontend Components
+
+Build reusable dashboard components.
+
+Suggested structure:
+
+components/
+  dashboard/
+    DashboardHeader.tsx
+    DateRangeFilter.tsx
+    FinancialOverview.tsx
+    MetricCard.tsx
+    AccountOverview.tsx
+    IncomeExpenseSummary.tsx
+    CashFlowChart.tsx
+    RecentTransactions.tsx
+    CategoryBreakdown.tsx
+    DashboardSkeleton.tsx
+    DashboardEmptyState.tsx
+
+Follow the existing project conventions.
+
+Use the design system created in Task 11.
+
+## 7. Loading, Empty and Error States
+
+Handle:
+
+- New users with no accounts.
+- Users with accounts but no transactions.
+- Users with income but no expenses.
+- Users with expenses but no income.
+- Users with multiple currencies.
+- Users with many accounts.
+- API loading.
+- API errors.
+- Expired sessions.
+- Invalid date ranges.
+
+Do not display fake data to make empty dashboards look populated.
+
+Offer appropriate navigation, such as creating an account or adding a transaction, without implementing those modules in this task.
+
+## 8. Performance
+
+Requirements:
+
+- Aggregate data on the backend.
+- Use database indexes appropriately.
+- Limit recent transactions.
+- Avoid loading complete transaction histories.
+- Avoid unnecessary requests.
+- Use efficient server-side rendering or server data fetching where appropriate.
+- Prevent stale dashboard data after a successful refresh.
+- Do not introduce Redis or external analytics infrastructure without justification.
+
+If caching is used, ensure private financial data is never shared between users or workspaces.
+
+## 9. Security and Privacy
+
+- All dashboard endpoints require authentication.
+- Workspace isolation must be enforced.
+- No client-supplied user ID can determine ownership.
+- Do not expose private data through public endpoints.
+- Do not expose service-role credentials.
+- Do not bypass RLS.
+- Avoid logging private transaction descriptions or sensitive financial values unnecessarily.
+
+Maintain the Telegram-only account creation policy. No registration functionality should be introduced.
+
+## 10. Testing
+
+Create tests covering:
+
+1. Dashboard loads for an authenticated user.
+2. Unauthenticated access is rejected.
+3. User A cannot access User B's financial data.
+4. Account balances match the ledger.
+5. Income totals are correct.
+6. Expense totals are correct.
+7. Transfers are excluded from income and expenses.
+8. Reversals are not double counted.
+9. Multiple currencies remain separate.
+10. Liability calculations are correct.
+11. Date-range filtering works.
+12. Timezone boundaries work.
+13. Empty dashboard states work.
+14. Large transaction histories are efficiently queried.
+15. Invalid date ranges are rejected.
+
+Use isolated test data, never real user financial data.
+
+## 11. Documentation
+
+Create:
+
+docs/17-user-dashboard-and-financial-overview.md
+
+Document:
+
+- Dashboard sections.
+- API contract.
+- Financial calculation rules.
+- Date filtering.
+- Currency handling.
+- Reversal handling.
+- Performance considerations.
+- Security controls.
+- Test results.
+- Known limitations.
+
+## 12. Strict Scope Restrictions
+
+Do not:
+
+- Build financial account CRUD.
+- Build income or expense creation forms.
+- Build transfer creation forms.
+- Build transaction editing.
+- Build the Telegram bot.
+- Build admin dashboards.
+- Add investments.
+- Add advanced budgeting.
+- Add savings goals.
+- Add exchange-rate conversion without an approved design.
+- Add public registration.
+- Change the core ledger rules without approval.
+
+## 13. Vercel Compatibility
+
+Keep the implementation compatible with Vercel's request-driven serverless environment and portable to a Docker-hosted VPS.
+
+Do not introduce:
+
+- Persistent background processes.
+- Long-running server tasks.
+- Local filesystem storage assumptions.
+- Paid Vercel-only services.
+
+Remember that Vercel Hobby is restricted to personal/non-commercial use. Commercial production requires an appropriate hosting plan or another suitable host.
+
+## 14. Completion Report
+
+Report:
+
+1. Dashboard components created.
+2. Dashboard API implemented.
+3. Financial metrics implemented.
+4. Account balance calculation source.
+5. Currency handling.
+6. Transfer and reversal handling.
+7. Date-range functionality.
+8. Timezone handling.
+9. Database queries and indexes.
+10. Security and workspace isolation tests.
+11. Performance considerations.
+12. TypeScript, lint and build results.
+13. Documentation created.
+14. Confirmation that no production data was changed.
+15. Confirmation that Telegram-only account creation remains enforced.
+
+DONE
+

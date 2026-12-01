@@ -1,0 +1,38 @@
+# Telegram Bot Foundation
+
+## Runtime
+
+The bot uses Python 3.14 in its container, aiogram 3.x, Pydantic Settings, httpx, and uv dependency management. Source uses the `finance_tracker_bot` package with `/start` and `/help` handlers.
+
+## Configuration
+
+Environment variables:
+
+- `TELEGRAM_BOT_TOKEN`
+- `BACKEND_API_BASE_URL`
+- `BOT_INTERNAL_API_SECRET`
+- `BOT_ENVIRONMENT`
+- `LOG_LEVEL`
+- `REQUEST_TIMEOUT_SECONDS`
+
+Pydantic Settings requires the Telegram token, valid backend URL, and a secret of at least 16 characters. `.env` is local-only and Docker build context excludes environment/secret files.
+
+## Long Polling
+
+The entry point initializes aiogram `Bot` and `Dispatcher`, registers the health/router, checks backend health, and starts long polling. It closes the httpx client and Telegram session during shutdown. One active polling process per bot token is required.
+
+## Backend Authentication Dependency
+
+The backend API client has a timeout and internal-secret header interface. It is not a final HMAC implementation. Task08 established the approved bot authentication design as timestamp/nonce/signature plus replay protection, but the Next.js internal route enforcement and signed canonical request implementation are not complete. The bot has no Supabase credentials and makes no database connection.
+
+## Docker and Operations
+
+The Dockerfile is based on Python 3.14 slim, installs frozen dependencies through uv, copies only source/config metadata, runs as UID 10001, and exposes no port. Docker Compose loads environment variables and uses no Redis or database container.
+
+## Safety
+
+`/start` does not create or link accounts. `/help` exposes no financial or identity data. Secrets are not hardcoded or logged. Financial commands and account provisioning remain unimplemented.
+
+## Verification
+
+Python sources compile successfully. The Docker image builds successfully and runs as the configured non-root UID. pytest and uv executables are available in the repository/container toolchain for later tests, but pytest is not currently installed in the host `.venv` and no real bot token was used.

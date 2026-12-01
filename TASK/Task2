@@ -1,0 +1,237 @@
+# TASK 02 — Initialize Finance Tracker Monorepo
+
+## Role
+
+Act as a Senior DevOps Engineer and Senior Full-Stack Engineer.
+
+Your responsibility is to initialize the GitHub repository and development foundation for our new Finance Tracker SaaS.
+
+Follow the approved Task 01 architecture and documentation.
+
+## 1. Repository Initialization
+
+Create a new GitHub repository named:
+
+`finance-tracker`
+
+Repository requirements:
+- Visibility: Private
+- Default branch: `main`
+- Clean initial commit
+- Professional README
+- No unnecessary starter files
+
+If GitHub access is unavailable, prepare the repository locally and provide exact instructions for creating the remote repository.
+
+Do not modify any unrelated repository.
+
+## 2. Create the Monorepo Structure
+
+Create the following foundation:
+
+```text
+finance-tracker/
+├── apps/
+│   ├── web/
+│   └── bot/
+├── packages/
+│   └── contracts/
+├── supabase/
+│   └── migrations/
+├── docs/
+│   ├── 01-project-overview.md
+│   ├── 02-system-architecture.md
+│   ├── 03-database-blueprint.md
+│   ├── 04-financial-engine-rules.md
+│   ├── 05-authentication-and-security.md
+│   ├── 06-api-architecture.md
+│   ├── 07-repository-structure.md
+│   └── 08-development-roadmap.md
+├── docker-compose.yml
+├── pnpm-workspace.yaml
+├── package.json
+├── .gitignore
+├── .editorconfig
+├── .env.example
+└── README.md
+```
+
+The eight documentation files must come from the approved Task 01 deliverables. If they have not been created or approved yet, do not fabricate them. Create placeholders only where necessary and report the missing prerequisite.
+
+## 3. Initialize the Web Application
+
+Inside `apps/web`:
+
+- Initialize the latest stable compatible Next.js version.
+- Use TypeScript.
+- Use App Router.
+- Use Tailwind CSS.
+- Use ESLint.
+- Use the `src/` directory.
+- Use a clean import alias such as `@/*`.
+- Configure for deployment on Vercel Hobby within its applicable limits.
+- Keep deployment portability in mind.
+
+Do not create dashboard features yet.
+
+Create only a minimal working homepage identifying the project as Finance Tracker.
+
+## 4. Initialize the Python Bot Workspace
+
+Inside `apps/bot`:
+
+- Use a supported stable Python version.
+- Initialize a clean Python project.
+- Prepare dependency management.
+- Add aiogram as the Telegram framework.
+- Add a minimal application entry point.
+- Add a health/startup log.
+- Add a placeholder handler for future implementation.
+- Do not connect to Telegram yet.
+- Do not require a real Telegram token.
+
+## 5. Configure pnpm Workspace
+
+Create and configure:
+
+- Root package.json
+- pnpm-workspace.yaml
+- Appropriate workspace scripts
+
+The workspace must support:
+
+- Running the web application.
+- Running lint checks.
+- Running type checks.
+- Building the web application.
+
+Do not introduce unnecessary monorepo tooling.
+
+## 6. Shared Contracts Directory
+
+Initialize `packages/contracts`.
+
+This package will eventually contain shared API contracts, schemas and TypeScript types.
+
+For now, create the package foundation only.
+
+Do not implement financial business logic.
+
+Remember that the Python bot will consume API contracts through HTTP/JSON, not import TypeScript modules directly.
+
+## 7. Docker Foundation
+
+Prepare:
+
+- `apps/bot/Dockerfile`
+- Root `docker-compose.yml`
+- `.dockerignore` where appropriate
+
+The Docker setup should be suitable for running the Telegram bot independently on a VPS.
+
+Do not start a production bot or require credentials.
+
+Avoid unnecessary services such as Redis or PostgreSQL containers because Supabase is our planned database provider.
+
+## 8. Environment Configuration
+
+Create a root `.env.example` and appropriate app-specific examples if necessary.
+
+Document placeholder variables for future use:
+
+- Supabase URL
+- Supabase anonymous/publishable key
+- Supabase service-role key (server only)
+- Telegram bot token
+- Internal API authentication secret
+- Application URL
+- Database-related configuration if needed
+
+Never insert actual credentials.
+
+Ensure:
+- `.env*` secrets are excluded from Git.
+- `.env.example` remains tracked.
+- No secrets enter client-side bundles.
+- Server-only variables are clearly identified.
+
+Do not configure real Supabase or Telegram connections yet.
+
+## 9. Code Quality Configuration
+
+Configure:
+
+- ESLint
+- Prettier
+- EditorConfig
+- TypeScript strict mode
+- Consistent formatting
+- Sensible ignore rules
+
+Avoid unnecessary packages.
+
+## 10. README
+
+Create a professional README containing:
+
+- Project overview
+- Technology stack
+- Repository structure
+- Local setup instructions
+- Development commands
+- Environment configuration instructions
+- Web application startup
+- Bot startup instructions
+- Docker build instructions
+- Development roadmap reference
+
+Do not claim features are implemented when they are not.
+
+## 11. Verification
+
+Run and report:
+
+- pnpm installation
+- Web development server startup
+- Web production build
+- ESLint
+- TypeScript checks
+- Python dependency installation or validation
+- Docker build if Docker is available
+- Git status
+
+Fix any errors caused by this task.
+
+Do not hide failed checks.
+
+## 12. Strict Rules
+
+- Follow Task 01 architecture.
+- Do not build authentication.
+- Do not build database tables.
+- Do not create SQL migrations.
+- Do not connect to Supabase.
+- Do not connect to Telegram.
+- Do not build the dashboard.
+- Do not introduce investment, budgeting or savings-goal modules.
+- Do not deploy to Vercel.
+- Do not create unnecessary dependencies.
+- Do not use paid Vercel services.
+- Do not overwrite approved architecture documents without authorization.
+
+## Completion Report
+
+At the end, report:
+
+1. GitHub repository URL.
+2. Branch name.
+3. Files and directories created.
+4. Technologies and versions selected.
+5. Dependencies installed.
+6. Verification results.
+7. Any unresolved issues.
+8. Confirmation that no real credentials were added.
+9. Confirmation that no database or production services were modified.
+
+DONE
+

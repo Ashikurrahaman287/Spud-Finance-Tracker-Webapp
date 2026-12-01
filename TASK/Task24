@@ -1,0 +1,766 @@
+# TASK 24 — Finance Tracker: Complete System Testing, Security Audit & Performance Optimization
+
+## Role
+
+Act as a Principal Software Engineer, Application Security Auditor, QA Architect and Database Performance Engineer.
+
+Your responsibility is to conduct a complete technical audit of Finance Tracker before production deployment.
+
+Inspect the entire monorepo, identify defects, verify security boundaries, test all major workflows, fix confirmed issues and prepare a final production-readiness report.
+
+This is not a feature-development task.
+
+Do not expand the product scope.
+
+## 1. Mandatory Pre-Audit Inspection
+
+Inspect the complete implementation from Tasks 01–23.
+
+Review:
+
+- Root repository configuration.
+- Next.js application.
+- Python Telegram bot.
+- Shared API contracts.
+- Supabase migrations.
+- Database schema and relationships.
+- PostgreSQL RLS policies.
+- Database grants and functions.
+- Financial engine.
+- Authentication and provisioning.
+- Telegram account linking.
+- Backend API authorization.
+- Admin RBAC.
+- Admin dashboard.
+- Docker configuration.
+- Environment variables.
+- Automated tests.
+- Deployment configuration.
+- All project documentation.
+
+Produce an initial audit report.
+
+Identify:
+
+1. Missing functionality.
+2. Incomplete implementations.
+3. Security weaknesses.
+4. Database inconsistencies.
+5. Incorrect financial calculations.
+6. Performance problems.
+7. Deployment blockers.
+8. Missing automated tests.
+
+Do not assume that a previous task was implemented correctly just because its completion report said so.
+
+Verify the actual code.
+
+## 2. Audit the Core Architecture
+
+Verify that the application follows the approved architecture:
+
+- Next.js web application.
+- Python + aiogram Telegram bot.
+- Supabase PostgreSQL.
+- Supabase Auth.
+- Shared trusted backend APIs.
+- Docker-hosted bot.
+- Vercel-compatible web deployment.
+- Shared monorepo.
+
+Confirm:
+
+- Supabase is the single source of truth.
+- Website and Telegram use the same financial services.
+- No duplicate transaction database exists.
+- No direct financial writes bypass the financial engine.
+- No unnecessary microservices or infrastructure were introduced.
+- The bot does not run as a long-lived Vercel function.
+- No dependency on persistent Vercel local filesystem storage exists.
+
+Identify architectural deviations and correct only those necessary for the approved design.
+
+## 3. Authentication and Account Provisioning Audit
+
+Verify the mandatory Telegram-only account creation policy.
+
+Test:
+
+- New user created through the official Telegram bot.
+- Existing Telegram user recognized correctly.
+- Duplicate provisioning prevented.
+- Website login works for an existing provisioned user.
+- Website cannot create a new user.
+- Public registration does not exist.
+- Google signup does not exist.
+- Email signup does not exist.
+- Public account-provisioning APIs do not exist.
+- Admin cannot create ordinary user accounts.
+- Unauthorized account linking is rejected.
+- Pairing tokens expire.
+- Pairing tokens are single-use.
+- Telegram username changes do not break identity.
+- Numeric Telegram ID remains the identity key.
+- Session expiration works.
+- Logout works.
+- Account restrictions are enforced.
+
+Verify Supabase Auth integration.
+
+Do not assume Supabase supports arbitrary username/password authentication.
+
+Check that no fake email or predictable password is derived from Telegram identity.
+
+Verify the approved credential establishment and recovery flow.
+
+If credential issuance remains unresolved, mark it as a production blocker rather than inventing a workaround.
+
+## 4. Database and RLS Security Audit
+
+Inspect every table, view, function, trigger and policy.
+
+Verify:
+
+- RLS enabled on private tables.
+- No accidental public access.
+- Anonymous access is appropriately restricted.
+- Authenticated users cannot access another user's records.
+- Workspace membership is enforced.
+- Users cannot self-promote.
+- Users cannot alter admin roles.
+- Admin audit records are protected.
+- Telegram identity records are protected.
+- Bot update records are protected.
+- Financial ledger writes are controlled.
+- Database grants follow least privilege.
+- SECURITY DEFINER functions use safe search paths.
+- Function EXECUTE permissions are appropriately restricted.
+- No unsafe permissive policies exist.
+
+Test using separate identities:
+
+- Anonymous visitor.
+- User A.
+- User B.
+- Support.
+- Admin.
+- Super Admin.
+
+Attempt unauthorized operations intentionally.
+
+Expected result: access must be denied without leaking protected data.
+
+Do not disable RLS to make tests pass.
+
+## 5. Financial Engine Accuracy Audit
+
+This is a critical part of the audit.
+
+Verify the financial engine using independent test calculations.
+
+### Money representation
+
+- Amounts stored as integer minor units.
+- No floating-point financial calculations.
+- Currency exponent respected.
+- Currency stored using ISO codes.
+- UTC timestamps stored consistently.
+- User timezone applied for reporting.
+
+### Account balances
+
+Verify:
+
+Balance = Opening balance + SUM(posted account entries)
+
+Test:
+
+1. Initial opening balance.
+2. Income.
+3. Expense.
+4. Multiple income entries.
+5. Multiple expense entries.
+6. Transfer.
+7. Reversal.
+8. Archived account.
+9. Multiple currencies.
+10. Liability account behavior.
+
+### Transfers
+
+Verify:
+
+- One transfer transaction.
+- Negative source entry.
+- Positive destination entry.
+- Both entries created atomically.
+- Same workspace required.
+- Different accounts required.
+- Currency compatibility enforced.
+- Failed transfer rolls back completely.
+- Repeated requests do not create duplicate transfers.
+
+If cross-currency transfers are unsupported, verify that they are rejected safely.
+
+### Transaction lifecycle
+
+Verify:
+
+- Draft transactions do not affect balances.
+- Posted transactions affect balances.
+- Voided transactions do not affect balances.
+- Reversals create appropriate offsetting entries.
+- Original posted history is not silently overwritten.
+- Duplicate reversal is rejected.
+
+### Reconciliation
+
+Verify detection of:
+
+- Missing ledger entries.
+- Duplicate ledger entries.
+- Unbalanced transfers.
+- Currency mismatch.
+- Workspace mismatch.
+- Incorrect reversal relationships.
+
+Reconciliation must detect discrepancies, not silently rewrite historical financial records.
+
+## 6. Website Functional Testing
+
+Test all user-facing routes and workflows.
+
+### Authentication
+
+- Website login.
+- Logout.
+- Session persistence.
+- Session expiration.
+- Protected routes.
+- Unauthorized access.
+- Account settings.
+
+### Dashboard
+
+- Correct account balances.
+- Income and expenses.
+- Net cash flow.
+- Recent transactions.
+- Category breakdown.
+- Date filtering.
+- Multiple currency separation.
+
+### Accounts
+
+- Create account.
+- Edit account metadata.
+- Archive account.
+- Restore account.
+- Opening balance handling.
+- Account detail page.
+- Account history.
+
+### Transactions
+
+- Add income.
+- Add expense.
+- Edit permitted draft data.
+- View transaction details.
+- Correct posted transaction through reversal/correction.
+- Search.
+- Filtering.
+- Pagination.
+- Transaction source identification.
+
+### Transfers
+
+- Create transfer.
+- View transfer.
+- Reverse transfer.
+- Confirm both account effects.
+
+### Categories and payment methods
+
+- Create.
+- Edit.
+- Archive.
+- Restore.
+- Correct transaction-category relationships.
+
+### Reports
+
+- Income reports.
+- Expense reports.
+- Cash flow.
+- Category analysis.
+- Date range handling.
+- Currency-separated results.
+- CSV export.
+
+Verify CSV injection protection.
+
+Do not invent test results or use production financial records.
+
+## 7. Telegram Bot Functional Testing
+
+Test the complete bot workflow.
+
+### Identity and onboarding
+
+- `/start`
+- `/help`
+- `/settings`
+- `/link`
+
+### Financial operations
+
+- `/income`
+- `/expense`
+- `/transfer`
+- `/balance`
+- `/accounts`
+- `/summary`
+- `/recent`
+- `/history`
+- `/cancel`
+
+Test:
+
+- Guided conversation.
+- Inline keyboards.
+- Confirmation.
+- Cancellation.
+- Expired drafts.
+- Invalid input.
+- Unsupported amounts.
+- Invalid account selection.
+- Invalid category selection.
+- Duplicate confirmation.
+- Telegram update redelivery.
+- Backend timeout.
+- Bot restart during an operation.
+- English messages.
+- Bangla messages.
+
+Verify that all successful operations appear on the website.
+
+Verify that website transactions are visible through the bot.
+
+## 8. Admin Dashboard and RBAC Audit
+
+Test:
+
+- Admin login.
+- Regular user denied admin access.
+- Support permissions.
+- Admin permissions.
+- Super-admin permissions.
+- Role assignment.
+- Role revocation.
+- Session security.
+- User search.
+- User pagination.
+- User status changes.
+- Admin audit logs.
+- Telegram monitoring.
+- Platform analytics.
+
+Verify that administrators cannot automatically access:
+
+- Private transactions.
+- Individual account balances.
+- Private transaction descriptions.
+- Full personal financial histories.
+
+Verify that aggregate statistics handle currencies correctly and do not expose individual users through small-group breakdowns.
+
+Verify that administrators cannot create ordinary user accounts.
+
+## 9. API Security Audit
+
+Inspect every public and internal API route.
+
+Test:
+
+- Authentication requirements.
+- Authorization requirements.
+- Input validation.
+- Request size limits.
+- Rate limits.
+- CSRF protection where applicable.
+- Error response handling.
+- Internal service authentication.
+- Idempotency.
+- User isolation.
+- Workspace isolation.
+- Request tracing.
+- Sensitive data redaction.
+
+Search for:
+
+- Hardcoded secrets.
+- Exposed service-role keys.
+- Secret values in NEXT_PUBLIC variables.
+- Insecure debug endpoints.
+- Development-only bypasses.
+- Unsafe SQL construction.
+- Unvalidated user-controlled identifiers.
+- Sensitive information in error responses.
+
+Ensure service-role credentials never reach the browser.
+
+Ensure the Telegram bot does not directly connect to Supabase using unrestricted service-role credentials.
+
+## 10. Performance Audit
+
+Measure the actual application instead of making unsupported claims.
+
+### Frontend
+
+Check:
+
+- Production build size.
+- JavaScript bundle size.
+- Unnecessary dependencies.
+- Large components.
+- Unnecessary re-renders.
+- Image optimization.
+- Loading states.
+- Route-level code splitting.
+- Mobile responsiveness.
+
+### Backend
+
+Check:
+
+- API response times.
+- Database query performance.
+- N+1 queries.
+- Unnecessary full-table queries.
+- Pagination.
+- Index usage.
+- Aggregate query efficiency.
+- Connection behavior.
+
+### Database
+
+Inspect:
+
+- Slow queries.
+- Missing indexes.
+- Duplicate indexes.
+- Unnecessary indexes.
+- Expensive RLS policies.
+- Function performance.
+- Supabase resource usage.
+
+Use EXPLAIN or EXPLAIN ANALYZE only against safe test data or a non-production environment.
+
+Do not execute destructive performance tests on production.
+
+### Optimization rules
+
+- Optimize measured bottlenecks.
+- Avoid premature optimization.
+- Avoid unnecessary caching of private financial data.
+- Do not weaken authorization to improve speed.
+- Do not introduce Redis or additional infrastructure without demonstrated need.
+
+Document before-and-after measurements for meaningful optimizations.
+
+## 11. Vercel and Hosting Compatibility Audit
+
+The user intends to keep infrastructure costs controlled.
+
+Verify:
+
+- Next.js build works.
+- API routes are compatible with request-driven serverless execution.
+- No persistent local storage assumptions.
+- No long-running bot process inside Vercel.
+- No unnecessary Vercel-only dependencies.
+- No unsupported background worker assumptions.
+- Environment variables are correctly separated.
+- Build and deployment configuration is portable.
+
+Respect the selected Vercel plan's current limits.
+
+Important commercial hosting consideration:
+
+Vercel Hobby is restricted to personal, non-commercial use. A commercial public SaaS must use an eligible commercial hosting arrangement, such as Vercel Pro or a suitable alternative hosting provider.
+
+Do not assume that a successful Hobby deployment makes commercial production use permitted.
+
+Keep the application portable so the web app can be moved to a VPS if necessary.
+
+The Telegram bot remains Docker-hosted separately.
+
+## 12. Docker and Bot Deployment Audit
+
+Verify:
+
+- Docker build succeeds.
+- Non-root execution.
+- Dependencies install reproducibly.
+- Environment variables are not baked into the image.
+- Health checks work.
+- Graceful shutdown works.
+- Restart behavior works.
+- One polling instance per token.
+- Logs go to stdout/stderr.
+- No unnecessary exposed ports.
+- No secrets committed.
+
+Test a simulated bot restart.
+
+Confirm that restart does not duplicate financial operations.
+
+## 13. Automated Testing and Coverage
+
+Run the complete existing test suite.
+
+Add missing tests for critical paths.
+
+Required test categories:
+
+- Unit tests.
+- Integration tests.
+- Database/RLS tests.
+- API tests.
+- Telegram bot tests.
+- Financial engine tests.
+- End-to-end tests.
+- Authorization tests.
+- Regression tests.
+
+Run:
+
+- TypeScript type checking.
+- ESLint.
+- Production frontend build.
+- Python tests.
+- Python static checks.
+- Dependency vulnerability audit.
+- Docker build.
+- Database migration validation.
+
+Do not invent coverage percentages.
+
+Report actual test results.
+
+If a test cannot run because of unavailable infrastructure, mark it BLOCKED and explain why.
+
+## 14. Responsive and Accessibility Audit
+
+Test at minimum:
+
+- 320px mobile.
+- 375px mobile.
+- 430px mobile.
+- Tablet.
+- 1366px desktop.
+- 1920px desktop.
+
+Verify:
+
+- Navigation.
+- Forms.
+- Tables.
+- Charts.
+- Dialogs.
+- Transaction workflows.
+- Admin dashboard.
+- Telegram-linked onboarding.
+
+Check keyboard navigation, labels, focus states, color contrast and accessible status messages.
+
+Fix material usability defects.
+
+## 15. Data Integrity and Backup Readiness
+
+Review:
+
+- Supabase backup capabilities.
+- Database recovery options.
+- Migration history.
+- Schema versioning.
+- Data export.
+- User deletion implications.
+- Audit log retention.
+- Telegram bot durable state.
+- Recovery procedures.
+
+Document how to restore a database into a safe environment.
+
+Do not perform destructive restore operations against production.
+
+Verify that database backups and recovery assumptions are documented accurately.
+
+## 16. Dependency and Supply Chain Audit
+
+Inspect JavaScript and Python dependencies.
+
+Run available vulnerability checks.
+
+Identify:
+
+- Critical vulnerabilities.
+- High-severity vulnerabilities.
+- Outdated packages.
+- Unnecessary packages.
+- Unpinned or poorly constrained dependencies.
+- Known unsafe package behavior.
+
+Update compatible packages where safe.
+
+Do not blindly upgrade every dependency.
+
+Re-run relevant tests after dependency changes.
+
+## 17. Bug Fixing Rules
+
+Fix verified defects that are within the approved scope.
+
+For every material fix:
+
+1. Identify the issue.
+2. Explain its impact.
+3. Implement the correction.
+4. Add a regression test.
+5. Re-run relevant tests.
+
+Do not:
+
+- Rewrite the entire application.
+- Change approved architecture without justification.
+- Add advanced features.
+- Remove existing functionality to simplify tests.
+- Disable security controls.
+- Modify production financial records.
+- Run destructive database migrations against production.
+- Deploy to production.
+
+Create new migrations for schema corrections. Never rewrite already-applied migration history.
+
+## 18. Final Production Readiness Report
+
+Create:
+
+docs/29-complete-system-audit-and-production-readiness.md
+
+The report must include:
+
+### A. Overall audit summary
+
+- Architecture status.
+- Website status.
+- Telegram bot status.
+- Database status.
+- Financial engine status.
+- Admin status.
+- Security status.
+- Performance status.
+
+### B. Test results
+
+Provide a table:
+
+| Test category | Result | Evidence / notes |
+|---|---|---|
+| TypeScript | | |
+| Frontend build | | |
+| Python tests | | |
+| Database tests | | |
+| RLS tests | | |
+| API tests | | |
+| Financial engine | | |
+| Telegram bot | | |
+| Admin RBAC | | |
+| Docker build | | |
+| Dependency audit | | |
+| End-to-end | | |
+
+Use PASS, FAIL, BLOCKED or NOT RUN.
+
+### C. Security findings
+
+Classify findings:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+- Informational.
+
+For each finding, explain:
+
+- Issue.
+- Impact.
+- Fix.
+- Verification result.
+
+### D. Performance findings
+
+Include actual measurements and optimization results.
+
+### E. Known limitations
+
+List every unresolved issue.
+
+### F. Deployment blockers
+
+Identify anything that prevents safe production launch.
+
+### G. Final recommendation
+
+Choose one:
+
+- NOT READY — critical or high-risk blockers remain.
+- CONDITIONALLY READY — remaining issues require explicit acceptance or completion.
+- READY FOR DEPLOYMENT REVIEW — audit passed, but deployment still requires explicit approval.
+
+Do not claim that the system is production-ready if critical tests were skipped or important authentication/security decisions remain unresolved.
+
+## 19. Strict Scope Restrictions
+
+Do not add:
+
+- Investment functionality.
+- Advanced budgeting.
+- Savings goals.
+- Recurring transactions.
+- Automatic currency conversion.
+- Unapproved financial features.
+- Alternative account creation methods.
+- New paid infrastructure without approval.
+
+Do not deploy.
+
+Do not modify production financial records.
+
+Do not perform destructive production database operations.
+
+## 20. Completion Report
+
+After completing the audit, report:
+
+1. Initial audit findings.
+2. Defects fixed.
+3. Security issues fixed.
+4. Database and RLS verification.
+5. Financial calculation verification.
+6. Website functional test results.
+7. Telegram functional test results.
+8. Admin permission test results.
+9. API security test results.
+10. Performance measurements.
+11. Docker verification.
+12. Dependency audit.
+13. Backup and recovery readiness.
+14. Remaining blockers.
+
+DONE
+15. Documentation created.
+16. Final readiness recommendation.
+17. Explicit confirmation that production data was not modified.
+

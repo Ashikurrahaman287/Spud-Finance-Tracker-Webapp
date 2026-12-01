@@ -43,6 +43,7 @@ export const config = {
     "/accounts/:path*",
     "/transactions/:path*",
     "/settings/:path*",
+    "/onboarding/:path*",
     "/reset-password",
   ],
 };

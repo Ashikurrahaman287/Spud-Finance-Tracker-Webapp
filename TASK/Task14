@@ -1,0 +1,514 @@
+# TASK 14 — Finance Tracker: Income & Expense Transaction Management
+
+## Role
+
+Act as a Senior Full-Stack Engineer specializing in financial applications.
+
+Implement the income and expense transaction management module using the existing database, RLS policies, financial engine, API architecture and frontend design system.
+
+This is a real financial ledger application. Every posted transaction must be recorded through the existing financial engine.
+
+Do not create a separate balance calculation or ledger system.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before editing:
+
+1. Inspect Tasks 01–13 documentation.
+2. Inspect the transactions schema.
+3. Inspect transaction_splits and account_entries.
+4. Inspect financial engine operations from Task 10.
+5. Inspect account management from Task 13.
+6. Inspect categories and existing category relationships.
+7. Inspect transaction-related RLS policies.
+8. Inspect API validation and response conventions.
+9. Inspect dashboard transaction summaries.
+10. Inspect existing frontend design components.
+
+If any required financial operation is incomplete, stop and report the missing prerequisite.
+
+Do not silently redesign the ledger.
+
+## 2. Transaction Types
+
+Implement two transaction types:
+
+### Income
+
+Examples:
+
+- Salary.
+- Freelancing.
+- Business income.
+- Gift received.
+- Refund received, if the existing accounting model supports it correctly.
+- Other income.
+
+### Expense
+
+Examples:
+
+- Food.
+- Transportation.
+- Shopping.
+- Education.
+- Bills.
+- Entertainment.
+- Healthcare.
+- Other expenses.
+
+Transfers are NOT part of this task. They will be implemented separately in Task 15.
+
+Do not classify transfers as income or expenses.
+
+## 3. Add Transaction Interface
+
+Build a reusable transaction form.
+
+Provide two clear transaction modes:
+
+- Income.
+- Expense.
+
+Form fields:
+
+1. Transaction type.
+2. Amount.
+3. Financial account.
+4. Category.
+5. Transaction date.
+6. Description or note.
+7. Optional merchant or source name if supported by the schema.
+
+Requirements:
+
+- Amount is required.
+- Amount must be greater than zero.
+- Account is required.
+- Category selection must respect transaction type.
+- Transaction date is required or defaults to the current date in the user's timezone.
+- Description is optional.
+- Archived accounts cannot be selected.
+- Users can only select accounts in their authorized workspace.
+- Display the account currency clearly.
+- Use currency-aware amount formatting.
+- Prevent invalid monetary precision.
+
+The user must understand which account will be affected before submitting.
+
+## 4. Transaction Creation
+
+Integrate with the existing financial engine.
+
+### Income
+
+When a user posts income:
+
+- Create the income transaction.
+- Create the corresponding positive account entry.
+- Associate the correct workspace.
+- Associate the selected account.
+- Associate the selected category.
+- Record the transaction date.
+- Record the source as web.
+- Perform all operations atomically.
+
+### Expense
+
+When a user posts an expense:
+
+- Create the expense transaction.
+- Create the corresponding negative account entry.
+- Associate the correct workspace.
+- Associate the selected account.
+- Associate the selected category.
+- Record the transaction date.
+- Record the source as web.
+- Perform all operations atomically.
+
+If any operation fails, the entire financial operation must roll back.
+
+Never create a transaction without its corresponding ledger entry.
+
+Never create a ledger entry without its corresponding transaction.
+
+## 5. Financial Amount Rules
+
+Mandatory:
+
+- Store amounts as integer minor units.
+- Do not use floating-point arithmetic for authoritative financial calculations.
+- The transaction amount entered by the user must be positive.
+- The ledger determines the direction using positive or negative account entries.
+- Respect currency exponent rules.
+
+Examples:
+
+BDT:
+- ৳100.00 = 10000 minor units.
+
+USD:
+- $100.00 = 10000 minor units.
+
+JPY:
+- ¥100 = 100 minor units.
+
+Reject invalid precision rather than silently rounding user input.
+
+Ensure account currency and transaction currency match.
+
+## 6. Categories
+
+Inspect the existing categories implementation.
+
+Provide suitable default income and expense categories if they do not already exist.
+
+Income examples:
+
+- Salary.
+- Freelancing.
+- Business.
+- Gift.
+- Other income.
+
+Expense examples:
+
+- Food.
+- Transport.
+- Shopping.
+- Education.
+- Bills.
+- Entertainment.
+- Healthcare.
+- Other expense.
+
+Requirements:
+
+- Income transactions can only use income categories.
+- Expense transactions can only use expense categories.
+- Category must belong to the authorized workspace or an approved system category.
+- Do not allow cross-workspace category references.
+- Support uncategorized transactions only if the existing database design permits it safely.
+
+Do not build the full category management module in this task.
+
+## 7. Transaction List
+
+Build:
+
+/transactions
+
+Display:
+
+- Transaction description.
+- Category.
+- Transaction type.
+- Account.
+- Date.
+- Amount.
+- Status.
+
+Requirements:
+
+- Latest transactions first by default.
+- Use pagination or cursor-based loading.
+- Clearly distinguish income and expenses.
+- Format amounts using the relevant currency.
+- Do not combine different currencies into a misleading total.
+- Provide links to transaction details.
+- Provide a clear add-transaction action.
+- Include a useful empty state.
+
+Do not load the entire transaction database into the browser.
+
+## 8. Transaction Details
+
+Create an appropriate transaction detail view.
+
+Display:
+
+- Transaction type.
+- Amount.
+- Currency.
+- Account.
+- Category.
+- Description.
+- Transaction date.
+- Created timestamp.
+- Updated timestamp where applicable.
+- Source: web or Telegram.
+- Status.
+- Reversal information if applicable.
+
+Only show information the current user is authorized to access.
+
+Do not expose internal service credentials or private implementation metadata.
+
+## 9. Editing Posted Transactions
+
+Financial history must remain auditable.
+
+Never silently update or overwrite posted ledger entries.
+
+For posted transactions, corrections must use the financial engine's approved correction/reversal approach.
+
+Possible approach:
+
+1. Validate the requested correction.
+2. Reverse the original posted transaction using an atomic reversal operation.
+3. Create the corrected transaction through the approved posting operation.
+4. Preserve the relationship between the original and corrected records.
+5. Record an audit event.
+6. Prevent duplicate reversal or correction.
+
+If the existing financial engine does not support safe corrections, implement the missing backend operation with appropriate tests or make posted transactions read-only until the operation exists.
+
+Draft transactions may be edited according to the existing lifecycle rules.
+
+Do not introduce a silent history rewrite.
+
+## 10. Transaction Status
+
+Respect the existing lifecycle:
+
+- Draft.
+- Posted.
+- Reversed.
+- Voided.
+
+Only posted ledger entries should affect balances.
+
+Ensure:
+
+- Invalid state transitions are rejected.
+- Reversed transactions cannot be posted again improperly.
+- Voided transactions do not affect balances.
+- Original transaction records remain auditable.
+- Reversal entries follow Task 10 rules.
+
+Do not create a conflicting transaction status system.
+
+## 11. Backend API
+
+Use existing API conventions.
+
+Suggested endpoints:
+
+GET /api/v1/transactions
+
+POST /api/v1/transactions
+
+GET /api/v1/transactions/:transactionId
+
+PATCH /api/v1/transactions/:transactionId
+
+POST /api/v1/transactions/:transactionId/reverse
+
+Adapt routes to the existing architecture where necessary.
+
+Requirements:
+
+- Server-side authentication.
+- Trusted workspace resolution.
+- Workspace membership validation.
+- Zod or existing schema validation.
+- Account ownership verification.
+- Category ownership verification.
+- Idempotency support.
+- Atomic financial operations.
+- Consistent error responses.
+- Rate limiting where already supported.
+
+Never trust a client-provided user ID or workspace ownership claim.
+
+Do not expose the Supabase service-role key.
+
+## 12. Idempotency and Duplicate Prevention
+
+This is mandatory.
+
+Protect against:
+
+- Double-click submission.
+- Browser retries.
+- Network timeouts.
+- Repeated API requests.
+- Replayed requests.
+
+Use the existing idempotency architecture.
+
+Rules:
+
+- Same key and same payload should return the original safe result.
+- Same key with a different payload must be rejected.
+- A retry must never create a second ledger entry.
+- Preserve idempotency records according to the existing design.
+
+## 13. Frontend Components
+
+Suggested structure:
+
+components/
+  transactions/
+    TransactionForm.tsx
+    TransactionTypeSelector.tsx
+    AmountInput.tsx
+    AccountSelector.tsx
+    CategorySelector.tsx
+    TransactionDatePicker.tsx
+    TransactionList.tsx
+    TransactionRow.tsx
+    TransactionDetails.tsx
+    TransactionStatusBadge.tsx
+    TransactionCorrectionDialog.tsx
+    TransactionEmptyState.tsx
+
+Follow the existing design system.
+
+Ensure responsive desktop and mobile experiences.
+
+## 14. Loading, Empty and Error States
+
+Handle:
+
+- No accounts available.
+- No categories available.
+- No transactions.
+- Invalid amount.
+- Invalid currency precision.
+- Archived account selection.
+- Insufficient permissions.
+- Network failure.
+- Duplicate submission.
+- Expired session.
+- Invalid transaction date.
+- Reversal failure.
+
+Never display success until the backend confirms the financial operation.
+
+## 15. Security and Workspace Isolation
+
+Test:
+
+- User A cannot create transactions in User B's workspace.
+- User A cannot view User B's transactions.
+- User A cannot edit User B's transactions.
+- User A cannot reference User B's accounts.
+- User A cannot reference User B's categories.
+- Anonymous requests are rejected.
+- Users cannot directly manipulate account_entries.
+- Users cannot change transaction ownership.
+- Users cannot bypass the financial engine.
+- Archived accounts cannot receive new transactions.
+
+Do not weaken existing RLS policies.
+
+## 16. Testing
+
+Create automated tests covering:
+
+1. Create income.
+2. Create expense.
+3. Verify income creates a positive ledger entry.
+4. Verify expense creates a negative ledger entry.
+5. Verify balances update correctly.
+6. Reject zero and negative transaction amounts.
+7. Reject invalid currency precision.
+8. Reject mismatched account currency.
+9. Reject wrong category types.
+10. Reject archived accounts.
+11. Prevent duplicate submissions.
+12. Verify atomic rollback.
+13. Verify reversal behavior.
+14. Verify transaction ownership.
+15. Verify workspace isolation.
+16. Verify pagination.
+17. Verify empty states.
+18. Verify mobile layout.
+
+Use isolated test data.
+
+## 17. Dashboard Integration
+
+After successful posting:
+
+- Ensure the account balance reflects the new ledger entry.
+- Ensure dashboard income and expense summaries refresh correctly.
+- Ensure recent transactions refresh.
+- Ensure category summaries refresh.
+
+Use the existing data-fetching approach.
+
+Avoid full-page reloads unless the current architecture requires them.
+
+## 18. Documentation
+
+Create:
+
+docs/19-income-expense-transaction-management.md
+
+Document:
+
+- Transaction types.
+- Creation flow.
+- Ledger integration.
+- Categories.
+- Transaction lifecycle.
+- Correction and reversal behavior.
+- Idempotency.
+- API contracts.
+- Security.
+- Test results.
+- Known limitations.
+
+## 19. Strict Scope Restrictions
+
+Do not:
+
+- Implement transfers.
+- Implement account CRUD.
+- Build the Telegram bot.
+- Build admin features.
+- Add investments.
+- Add advanced budgeting.
+- Add savings goals.
+- Add currency conversion.
+- Add public registration.
+- Change the financial engine without documenting and testing the required changes.
+- Modify production data.
+
+## 20. Vercel Compatibility
+
+Maintain compatibility with Vercel's request-driven serverless environment and portable VPS hosting.
+
+Do not introduce:
+
+- Persistent background processes.
+- Long-running server workers.
+- Local filesystem persistence.
+- Paid Vercel-only dependencies.
+
+Remember that Vercel Hobby is restricted to personal/non-commercial use. Commercial production requires an appropriate hosting plan or another suitable host.
+
+## 21. Completion Report
+
+Report:
+
+1. Income functionality.
+2. Expense functionality.
+3. Transaction forms.
+4. Transaction list and details.
+5. Category integration.
+6. Ledger integration.
+7. Transaction correction behavior.
+8. Idempotency implementation.
+9. API endpoints.
+10. RLS and security test results.
+11. Dashboard integration.
+12. TypeScript, lint and build results.
+13. Documentation created.
+14. Confirmation that no production data was modified.
+15. Confirmation that Telegram-only account creation remains enforced.
+
+DONE
+

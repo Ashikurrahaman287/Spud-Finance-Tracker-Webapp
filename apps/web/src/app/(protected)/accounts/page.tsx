@@ -1,9 +1,13 @@
+import { EmptyState } from "@/components/ui/primitives";
+
 export default function AccountsPage() {
   return (
-    <section className="workspace-placeholder">
-      <p className="auth-eyebrow">Private workspace</p>
+    <section className="page-section">
+      <p className="auth-eyebrow">Private accounts</p>
       <h1>Accounts</h1>
-      <p>Account management will be implemented in a later task.</p>
+      <div className="account-list">
+        <EmptyState title="No accounts yet" description="Create a cash, bank, wallet, savings, or liability account to begin tracking ledger balances." />
+      </div>
     </section>
   );
 }

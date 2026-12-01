@@ -1,0 +1,377 @@
+# TASK 01 — Finance Tracker SaaS: Architecture & Technical Specification
+
+## Role
+
+Act as a Principal Software Architect and Senior Full-Stack Engineer specializing in secure financial applications, SaaS architecture and cloud deployment.
+
+We are building a brand-new Finance Tracker SaaS from scratch.
+
+Your first responsibility is to design the complete technical architecture before writing application code.
+
+## 1. Project Overview
+
+Build a public multi-user Finance Tracker.
+
+Each registered user receives a private financial workspace.
+
+Users can manage their finances through:
+
+1. A modern web application.
+2. A Telegram bot.
+
+Both interfaces must use the same backend and database. Transactions added through either interface must be synchronized.
+
+The platform also requires a separate admin dashboard.
+
+## 2. Mandatory Technology Stack
+
+### Web
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+- Next.js Route Handlers
+- Vercel-compatible deployment architecture
+
+### Database
+- Supabase PostgreSQL
+- Supabase Auth
+- PostgreSQL RLS
+- Supabase migrations
+
+### Telegram Bot
+- Python
+- aiogram
+- Docker
+- Long polling initially
+- Independent VPS deployment
+
+### Development
+- GitHub monorepo
+- pnpm workspace
+- Python dependency management
+- Supabase CLI
+
+Do not introduce unnecessary infrastructure or paid services.
+
+## 3. Critical Hosting Requirement — Vercel Hobby
+
+The developer currently uses Vercel's free Hobby plan.
+
+Design the web application so that it is technically compatible with Vercel Hobby limits.
+
+However, Vercel Hobby is restricted to personal, non-commercial use. Do not assume that a commercial public SaaS can legally operate on this plan.
+
+Document two deployment modes:
+
+A. Development and personal testing:
+- Vercel Hobby
+- Free-tier-compatible functions
+- Usage-conscious implementation
+
+B. Commercial production:
+- Vercel Pro, if the developer upgrades
+- Alternatively, Next.js deployed on a VPS using Docker
+
+The architecture must remain portable between these deployment options.
+
+### Technical restrictions
+
+- No long-running background processes inside Vercel Functions.
+- No Telegram long polling inside Vercel Functions.
+- No dependence on paid Vercel-only services.
+- No dependence on Vercel-specific persistent storage.
+- Keep API requests short and stateless.
+- Avoid unnecessarily frequent scheduled functions.
+- Avoid large synchronous processing jobs.
+- Optimize database queries and pagination.
+- Use caching only where it is safe for private financial data.
+- Never cache one user's private financial response for another user.
+- Do not expose secrets in client-side code.
+- Keep the Telegram bot independent of Vercel.
+
+Review current official Vercel Hobby documentation and document any relevant limits that affect the architecture. Do not invent limits.
+
+Official references:
+- https://vercel.com/docs/plans/hobby
+- https://vercel.com/docs/limits
+- https://vercel.com/legal/terms
+
+## 4. System Architecture
+
+Document communication between:
+
+- Next.js web application
+- Next.js backend APIs
+- Supabase Auth
+- Supabase PostgreSQL
+- Telegram bot
+- Internal bot APIs
+- Admin dashboard
+- Docker VPS
+
+Create a Mermaid architecture diagram.
+
+The Telegram bot must communicate through authenticated internal APIs rather than having unrestricted database access.
+
+## 5. Initial Product Scope
+
+### User Application
+
+- Dashboard
+- Financial accounts
+- Income management
+- Expense management
+- Transfers
+- Transaction history
+- Categories
+- Payment methods
+- Financial summaries
+- Reports and charts
+- User profile
+- Settings
+- Data export
+
+Support multiple accounts such as:
+
+- Cash
+- Bank accounts
+- bKash
+- Nagad
+- Credit cards
+- Savings accounts
+- Other financial accounts
+
+### Telegram Bot
+
+- Account linking
+- Add income
+- Add expenses
+- Transfer money
+- Check balances
+- Daily summaries
+- Monthly summaries
+- Recent transactions
+- Natural-language transaction entry
+- Confirmation when entries are ambiguous
+
+### Admin Dashboard
+
+- Admin authentication
+- User management
+- Total registered users
+- User activity metadata
+- Aggregated platform statistics
+- Bot monitoring
+- System monitoring
+- Admin action logs
+
+Admin users must not have unrestricted routine access to private user transactions.
+
+## 6. Explicitly Excluded Features
+
+Do not include these in the initial development scope:
+
+- Investment portfolio management
+- Investment trading and valuations
+- Advanced budgeting
+- Savings goals
+- Advanced investment analytics
+
+Do not create database tables or application modules for these features in the initial implementation unless they are required by a documented core dependency.
+
+These can be considered separately in a future expansion.
+
+## 7. Database Architecture
+
+Design a workspace-based multi-tenant database.
+
+Document entities, relationships, fields and ownership rules for:
+
+- Profiles
+- User settings
+- Workspaces
+- Workspace members
+- Telegram accounts
+- User roles
+- Financial accounts
+- Transactions
+- Transaction splits
+- Categories
+- Account ledger entries
+- Notifications
+- Activity logs
+- Admin logs
+- Telegram update tracking
+- Bot events
+- Future subscription-related tables
+
+Do not write SQL migrations in this task.
+
+## 8. Financial Engineering Rules
+
+These are mandatory:
+
+1. Monetary values must use integer minor units with BIGINT.
+2. Store ISO currency codes.
+3. Support multiple currencies.
+4. Never sum different currencies without explicit conversion.
+5. Store timestamps in UTC.
+6. Use UUID identifiers.
+7. Scope financial data to authorized workspaces.
+8. Transfers must not count as income or expenses.
+9. Account balances must be derived from opening balances and ledger movements.
+10. Financial corrections must use reversals or voiding.
+11. Use database transactions and constraints.
+12. Implement idempotency to prevent duplicate transactions.
+
+Explain how the system will calculate account balances, income, expenses, cash flow and net worth.
+
+## 9. Authentication & Authorization
+
+Design:
+
+- Public registration
+- Email/password or email OTP
+- Optional Google sign-in
+- Secure sessions
+- Password recovery
+- Telegram linking
+- Account recovery
+- Admin authentication
+- Role-based authorization
+
+Supabase Auth does not natively support arbitrary username/password authentication in the same way as email/password authentication.
+
+If generated Telegram usernames and passwords are considered, document a secure identity-mapping approach rather than assuming native username login.
+
+Use immutable Telegram numeric IDs, not Telegram usernames, for account linking.
+
+Never trust client-supplied user IDs without server-side verification.
+
+## 10. Security Architecture
+
+Document:
+
+- PostgreSQL RLS
+- Workspace membership authorization
+- Server-side permissions
+- Admin role protection
+- Internal API authentication
+- Secret management
+- Rate limiting
+- Input validation
+- Telegram update verification
+- Duplicate prevention
+- Audit logs
+- Session management
+- Account deletion
+- Data export
+- Backup and recovery
+
+Never expose Supabase service-role keys to the frontend.
+
+Never allow users to grant themselves admin access.
+
+## 11. API Architecture
+
+Propose API endpoint groups for:
+
+- Authentication
+- Profiles
+- Workspaces
+- Accounts
+- Transactions
+- Transfers
+- Categories
+- Reports
+- Telegram integration
+- Internal bot APIs
+- Admin APIs
+
+Document responsibilities and authorization rules.
+
+Do not implement the APIs yet.
+
+## 12. Repository Structure
+
+Propose a clean monorepo structure, for example:
+
+finance-tracker/
+├── apps/
+│   ├── web/
+│   └── bot/
+├── packages/
+│   └── contracts/
+├── supabase/
+│   └── migrations/
+├── docs/
+├── docker-compose.yml
+├── pnpm-workspace.yaml
+└── README.md
+
+Explain the responsibility of each directory.
+
+## 13. Development Roadmap
+
+Use the agreed 25-task development roadmap.
+
+Do not reintroduce the excluded Advanced Financial Features phase.
+
+Document dependencies between tasks.
+
+## 14. Required Deliverables
+
+Create these eight documents:
+
+1. docs/01-project-overview.md
+2. docs/02-system-architecture.md
+3. docs/03-database-blueprint.md
+4. docs/04-financial-engine-rules.md
+5. docs/05-authentication-and-security.md
+6. docs/06-api-architecture.md
+7. docs/07-repository-structure.md
+8. docs/08-development-roadmap.md
+
+Include useful tables and architecture diagrams.
+
+## 15. Strict Execution Rules
+
+- This is a completely new project.
+- Do not assume an existing repository.
+- Do not write application code.
+- Do not create SQL migrations.
+- Do not deploy anything.
+- Do not connect to production services.
+- Do not invent domain names or credentials.
+- Do not use paid Vercel features as architectural dependencies.
+- Do not ignore Vercel Hobby's commercial-use restrictions.
+- Do not introduce excluded product modules.
+- Document major decisions and trade-offs.
+
+If a decision is unresolved, explain the alternatives and recommend a default.
+
+## Completion Criteria
+
+Task 01 is complete when:
+
+- All eight documents exist.
+- Architecture is internally consistent.
+- Vercel Hobby restrictions are documented.
+- Commercial deployment alternatives are documented.
+- Financial rules are clearly defined.
+- Multi-tenant isolation is explained.
+- Web and Telegram integration is documented.
+- Security and authentication are designed.
+- The 25-task roadmap is documented.
+- No application code or SQL migrations have been created.
+
+At completion, report:
+1. Documents created.
+2. Major architectural decisions.
+3. Unresolved decisions.
+4. Risks.
+5. Confirmation that no application code was written.
+
+DONE
+

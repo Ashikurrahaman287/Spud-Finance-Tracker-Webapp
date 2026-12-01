@@ -1,0 +1,571 @@
+# TASK 16 — Finance Tracker: Categories, Payment Methods & Financial Reports
+
+## Role
+
+Act as a Senior Full-Stack Engineer specializing in financial SaaS applications and data visualization.
+
+Implement category management, payment method management and the core financial reporting module.
+
+Use the existing database, financial engine, API architecture, RLS policies and frontend design system.
+
+This is the final web application task in Phase 3.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before editing:
+
+1. Inspect Tasks 01–15 documentation.
+2. Inspect categories and their database schema.
+3. Inspect transaction-category relationships.
+4. Inspect financial account types.
+5. Inspect payment method fields and existing schema.
+6. Inspect transaction and ledger architecture.
+7. Inspect reversal and transfer handling.
+8. Inspect dashboard calculations.
+9. Inspect API validation conventions.
+10. Inspect workspace RLS policies.
+11. Inspect existing charting libraries and dependencies.
+
+If a required database relationship or financial reporting rule is missing, document it before implementing.
+
+Do not introduce duplicate category or payment method systems.
+
+## 2. Category Management
+
+Build:
+
+/settings/categories
+
+Support two category types:
+
+- Income.
+- Expense.
+
+### Default categories
+
+Income examples:
+
+- Salary.
+- Freelancing.
+- Business.
+- Gift.
+- Investment returns are excluded from this product's initial scope.
+- Other income.
+
+Expense examples:
+
+- Food.
+- Transport.
+- Shopping.
+- Education.
+- Bills.
+- Entertainment.
+- Healthcare.
+- Housing.
+- Other expenses.
+
+Do not implement investment functionality.
+
+### Category creation
+
+Fields:
+
+- Category name.
+- Category type.
+- Optional icon.
+- Optional color.
+- Optional description.
+
+Requirements:
+
+- Name is required.
+- Type is required.
+- Validate duplicate names appropriately.
+- Categories belong to the authorized workspace or are approved system defaults.
+- Income categories cannot be used for expenses.
+- Expense categories cannot be used for income.
+
+### Category editing
+
+Allow editing permitted category metadata.
+
+Changing a category name must not rewrite transaction history.
+
+### Category archiving
+
+Requirements:
+
+- Categories with transaction history must not be physically deleted.
+- Archived categories remain associated with historical transactions.
+- Archived categories should not appear in default new-transaction selectors.
+- Existing transactions retain their original category association.
+- Restore functionality should be available where supported.
+
+Prevent archiving a category if the resulting behavior would violate existing financial constraints.
+
+Do not silently reassign historical transactions.
+
+## 3. Payment Method Management
+
+Build:
+
+/settings/payment-methods
+
+Payment methods represent how money was received or paid.
+
+Examples:
+
+- Cash.
+- Bank transfer.
+- bKash.
+- Nagad.
+- Card.
+- Online payment.
+- Other.
+
+Important distinction:
+
+A financial account represents where money is stored.
+
+A payment method represents how a transaction was paid or received.
+
+Do not treat payment methods as additional financial accounts.
+
+### Payment method fields
+
+- Name.
+- Method type.
+- Optional icon.
+- Optional description.
+- Active or archived status.
+
+Requirements:
+
+- Users can create custom payment methods.
+- Users can edit their own payment methods.
+- Users can archive inactive payment methods.
+- Workspace isolation must be enforced.
+
+If the existing transaction schema does not support a payment method relationship, inspect whether a migration is necessary.
+
+Do not force payment methods into the financial_accounts table.
+
+## 4. Transaction Integration
+
+Integrate categories and payment methods into the existing transaction workflow.
+
+Requirements:
+
+- Income transactions support income categories.
+- Expense transactions support expense categories.
+- Payment method selection is optional unless the approved product design requires it.
+- Historical transactions retain their original associations.
+- Archived categories and methods cannot be selected for new transactions.
+- Existing records must remain readable.
+
+Do not modify ledger amounts when changing category or payment method metadata.
+
+If Task 14 transaction forms require updates, make only the necessary integration changes.
+
+## 5. Financial Reports
+
+Build:
+
+/reports
+
+Provide the following reporting sections.
+
+### A. Financial Overview
+
+Display:
+
+- Total income.
+- Total expenses.
+- Net cash flow.
+
+Use the selected date range.
+
+Transfers must be excluded from income and expense totals.
+
+### B. Income Report
+
+Display:
+
+- Total income.
+- Income by category.
+- Income trends.
+- Recent income activity.
+
+### C. Expense Report
+
+Display:
+
+- Total expenses.
+- Expense by category.
+- Largest expense categories.
+- Expense trends.
+- Recent expense activity.
+
+### D. Cash Flow Report
+
+Display:
+
+- Income over time.
+- Expenses over time.
+- Net cash flow over time.
+
+Make the difference between cash flow and account transfers clear.
+
+### E. Category Analysis
+
+Show:
+
+- Category name.
+- Total amount.
+- Percentage of the relevant income or expense total.
+- Transaction count.
+
+Calculate percentages using the correct denominator.
+
+Handle zero denominators safely.
+
+## 6. Date Range Filtering
+
+Support:
+
+- Today.
+- This week.
+- This month.
+- Last month.
+- Last 30 days.
+- Last 90 days.
+- This year.
+- Custom date range.
+
+Requirements:
+
+- Respect the user's configured timezone.
+- Validate custom ranges server-side.
+- Use consistent date boundaries across reports.
+- Store filter state in URL parameters where practical.
+- Support previous-period comparison only when the periods are equivalent and calculations are correct.
+
+## 7. Multi-Currency Reporting
+
+This is mandatory.
+
+Never combine amounts from different currencies without a valid conversion mechanism.
+
+Example:
+
+BDT income: ৳50,000.
+
+USD income: $200.
+
+Do not display a combined income of 50,200.
+
+Instead:
+
+- Show separate currency totals.
+- Group charts by currency.
+- Clearly identify each currency.
+- Avoid misleading comparisons between currencies.
+
+Do not invent exchange rates.
+
+Do not integrate an external exchange-rate service in this task.
+
+## 8. Financial Accuracy Rules
+
+All reports must follow the existing financial engine.
+
+### Income
+
+Count eligible posted income transactions only.
+
+### Expenses
+
+Count eligible posted expense transactions only.
+
+### Transfers
+
+Exclude internal transfers from income and expenses.
+
+### Reversals
+
+Respect reversal relationships.
+
+Never count original and reversed financial activity in a way that duplicates or misrepresents the final result.
+
+### Voided and draft records
+
+Exclude records that do not affect posted financial activity.
+
+### Account balances
+
+Use the ledger-derived balance implementation.
+
+Do not independently calculate account balances using transaction amounts.
+
+### Opening balances
+
+Do not classify opening balances as income.
+
+### Currency precision
+
+Use integer minor units for authoritative calculations.
+
+Do not use floating-point arithmetic for financial totals.
+
+## 9. Backend Reporting API
+
+Use the existing API architecture.
+
+Suggested endpoints:
+
+GET /api/v1/reports/overview
+
+GET /api/v1/reports/income
+
+GET /api/v1/reports/expenses
+
+GET /api/v1/reports/cash-flow
+
+GET /api/v1/reports/categories
+
+GET /api/v1/categories
+
+POST /api/v1/categories
+
+PATCH /api/v1/categories/:categoryId
+
+POST /api/v1/categories/:categoryId/archive
+
+POST /api/v1/categories/:categoryId/restore
+
+GET /api/v1/payment-methods
+
+POST /api/v1/payment-methods
+
+PATCH /api/v1/payment-methods/:methodId
+
+POST /api/v1/payment-methods/:methodId/archive
+
+Use existing route naming conventions if different.
+
+Requirements:
+
+- Authenticate server-side.
+- Resolve workspace from trusted session context.
+- Verify workspace membership.
+- Validate date ranges and filters.
+- Respect RLS.
+- Use database-side aggregation.
+- Avoid unrestricted transaction downloads.
+- Avoid N+1 queries.
+- Do not expose service-role credentials.
+
+## 10. Data Visualization
+
+Use the existing charting library if one is already installed and appropriate.
+
+Implement:
+
+- Income vs expense bar or line chart.
+- Expense category distribution chart.
+- Income category distribution chart.
+- Monthly cash flow trend.
+- Category comparison table.
+
+Requirements:
+
+- Charts must use real backend data.
+- Currency must be clearly displayed.
+- Multiple currencies must not be combined.
+- Empty chart states must be supported.
+- Tooltips should display readable values.
+- Avoid misleading axes or percentages.
+- Provide accessible textual summaries where practical.
+
+Do not install several overlapping chart libraries.
+
+## 11. Report Export
+
+Implement CSV export for filtered financial reports if it can be done safely within the existing architecture.
+
+DONE
+
+Requirements:
+
+- Export only records the authenticated user can access.
+- Respect active filters.
+- Include currency codes.
+- Include transaction dates.
+- Use appropriate CSV escaping.
+- Prevent spreadsheet formula injection in user-controlled text fields.
+- Do not expose other workspace data.
+- Avoid generating oversized files in a serverless request.
+
+If export is not practical within the current constraints, document it rather than introducing a background-worker dependency.
+
+## 12. Frontend Components
+
+Suggested structure:
+
+components/
+  categories/
+    CategoryList.tsx
+    CategoryForm.tsx
+    CategoryCard.tsx
+    CategoryArchiveDialog.tsx
+
+components/
+  payment-methods/
+    PaymentMethodList.tsx
+    PaymentMethodForm.tsx
+    PaymentMethodCard.tsx
+
+components/
+  reports/
+    ReportHeader.tsx
+    ReportDateFilter.tsx
+    FinancialOverview.tsx
+    IncomeReport.tsx
+    ExpenseReport.tsx
+    CashFlowReport.tsx
+    CategoryBreakdown.tsx
+    ReportChart.tsx
+    ReportTable.tsx
+    ReportExport.tsx
+    ReportEmptyState.tsx
+
+Reuse existing components wherever possible.
+
+## 13. Security and Workspace Isolation
+
+Test:
+
+- User A cannot view User B's categories.
+- User A cannot modify User B's categories.
+- User A cannot view User B's payment methods.
+- User A cannot modify User B's payment methods.
+- User A cannot view User B's financial reports.
+- Anonymous requests are rejected.
+- Archived categories cannot be used for new transactions.
+- Archived payment methods cannot be used for new transactions.
+- Category types are validated.
+- Workspace membership is verified server-side.
+
+Do not weaken RLS policies.
+
+## 14. Testing
+
+Create tests covering:
+
+1. Create income category.
+2. Create expense category.
+3. Edit category.
+4. Archive category.
+5. Restore category.
+6. Preserve historical category associations.
+7. Create payment method.
+8. Edit payment method.
+9. Archive payment method.
+10. Income report calculation.
+11. Expense report calculation.
+12. Transfer exclusion.
+13. Reversal handling.
+14. Opening balance exclusion.
+15. Category distribution.
+16. Date range filtering.
+17. Timezone boundaries.
+18. Multi-currency separation.
+19. CSV export and formula-injection protection, if implemented.
+20. Workspace isolation.
+21. Empty reports.
+22. Dashboard/report reconciliation.
+
+Use isolated test data.
+
+## 15. Performance
+
+- Use database-side aggregation.
+- Add indexes only when justified by query patterns.
+- Avoid loading all transactions.
+- Avoid repeated aggregate queries where a combined query is appropriate.
+- Limit report data ranges.
+- Use pagination where needed.
+- Avoid unnecessary frontend requests.
+- Do not introduce Redis or external analytics infrastructure without justification.
+
+## 16. Documentation
+
+Create:
+
+docs/21-categories-payment-methods-and-reports.md
+
+Document:
+
+- Category management.
+- Payment method model.
+- Transaction integration.
+- Reporting calculations.
+- Currency handling.
+- Reversal treatment.
+- Date-range rules.
+- API endpoints.
+- CSV export behavior.
+- Security.
+- Test results.
+- Known limitations.
+
+## 17. Strict Scope Restrictions
+
+Do not:
+
+- Add investments.
+- Add investment returns as a new functional module.
+- Add advanced budgeting.
+- Add savings goals.
+- Add recurring transactions.
+- Add automatic currency conversion.
+- Build Telegram bot functionality.
+- Build admin functionality.
+- Add public registration.
+- Rewrite the financial engine.
+- Modify production data.
+
+## 18. Vercel Compatibility
+
+Maintain compatibility with request-driven Vercel functions and portable VPS hosting.
+
+Do not introduce:
+
+- Persistent background workers.
+- Long-running server processes.
+- Local filesystem persistence.
+- Paid Vercel-only dependencies.
+
+Remember that Vercel Hobby is restricted to personal/non-commercial use. Commercial production requires an appropriate hosting plan or another suitable host.
+
+## 19. Completion Report
+
+Report:
+
+1. Category management functionality.
+2. Payment method functionality.
+3. Transaction integration.
+4. Income reports.
+5. Expense reports.
+6. Cash flow reports.
+7. Category analytics.
+8. Multi-currency reporting.
+9. Date filtering.
+10. CSV export status.
+11. Security and RLS test results.
+12. Performance considerations.
+13. TypeScript, lint and build results.
+14. Documentation created.
+15. Confirmation that no production data was modified.
+16. Confirmation that Telegram-only account creation remains enforced.
+

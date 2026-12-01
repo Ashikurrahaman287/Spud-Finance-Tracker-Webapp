@@ -16,7 +16,7 @@
 
 | Route | Behavior |
 | --- | --- |
-| `/register` | Full name, email, password/confirmation, password visibility, client validation, email/password signup, and generic verification instructions. If signup returns a session, it idempotently creates the caller's profile. |
+| `/register` | Not implemented; account creation is Telegram-only and is reserved for the bot provisioning workflow. |
 | `/login` | Email/password sign-in with generic credential/verification errors, a verification resend action, and a fixed redirect to `/dashboard`. No request-controlled redirect target is accepted. |
 | `/auth/callback` | Exchanges the PKCE code, verifies claims, retrieves the user, idempotently upserts the user's own profile through RLS, and permits only `/dashboard` or `/reset-password` as a destination. Error details and codes are not rendered or logged. |
 | `/forgot-password` | Requests an email recovery link with an internal callback target and generic account-existence-safe confirmation. |
@@ -47,7 +47,7 @@ The local `supabase/config.toml` enables email confirmation, configures a 12-cha
 
 ## Security Notes
 
-- Registration, login, reset, and callback display generic messages; they do not disclose whether a supplied email exists.
+- Login, reset, and callback display generic messages and do not disclose account or Telegram identity details.
 - Profile upsert is scoped by `id = auth.uid()` RLS and only writes allowed personal fields. Callback uses metadata only for the user who owns the verified session and preserves an existing name when metadata is absent.
 - Password recovery tokens are handled by Supabase Auth and are not written to app tables or logs.
 - Client user IDs, form IDs, URL IDs, and editable JWT metadata are not used as identity.

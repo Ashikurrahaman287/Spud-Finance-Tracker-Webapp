@@ -1,0 +1,445 @@
+# TASK 11 — Finance Tracker: Web Application Layout & Design System
+
+## Role
+
+Act as a Senior Frontend Engineer and SaaS Product Designer.
+
+Build the reusable frontend foundation and responsive application layout for our Finance Tracker.
+
+Follow the approved architecture and completed Tasks 01–10.
+
+The objective is to establish a consistent, professional design system before implementing individual financial modules.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before editing:
+
+1. Inspect Tasks 01–10 documentation.
+2. Inspect the Next.js application structure.
+3. Inspect the installed Tailwind CSS version.
+4. Inspect existing UI components.
+5. Inspect authentication and session handling.
+6. Inspect protected routes.
+7. Inspect existing design decisions.
+8. Inspect current linting and TypeScript configuration.
+
+Do not replace working authentication or backend functionality.
+
+If existing UI or authentication code is already present, reuse it where appropriate.
+
+## 2. Design Direction
+
+Create a premium but minimal fintech SaaS interface.
+
+Visual direction:
+
+- Professional.
+- Modern.
+- Clean.
+- Trustworthy.
+- Responsive.
+- Easy to navigate.
+- Suitable for everyday financial management.
+
+Use the following suggested color palette:
+
+Primary navy: #0A2342
+
+Secondary navy: #163B63
+
+Accent blue: #3478C9
+
+Page background: #F5F7FA
+
+Surface: #FFFFFF
+
+Success: #16A36A
+
+Warning: #E9A23B
+
+Danger: #DC5555
+
+Primary text: #182230
+
+Secondary text: #667085
+
+Borders: #E4E7EC
+
+You may refine the palette slightly if needed, but maintain a consistent professional fintech identity.
+
+Avoid excessive gradients, glassmorphism, decorative animations and unnecessary visual effects.
+
+## 3. Application Shell
+
+Build the authenticated application shell.
+
+Suggested structure:
+
+src/
+  components/
+    layout/
+      AppShell.tsx
+      Sidebar.tsx
+      MobileNavigation.tsx
+      Header.tsx
+      UserMenu.tsx
+      PageContainer.tsx
+    ui/
+      Button.tsx
+      Card.tsx
+      Input.tsx
+      Select.tsx
+      Dialog.tsx
+      Badge.tsx
+      Skeleton.tsx
+      EmptyState.tsx
+      LoadingState.tsx
+      ErrorState.tsx
+  app/
+    (app)/
+      layout.tsx
+      dashboard/
+      accounts/
+      transactions/
+      reports/
+      settings/
+
+Adapt the structure to the existing repository rather than blindly duplicating files.
+
+## 4. Desktop Sidebar
+
+Create a fixed or appropriately responsive desktop sidebar.
+
+Brand area:
+
+- Finance Tracker logo/wordmark.
+- Consistent spacing.
+- Suitable iconography.
+
+Navigation:
+
+1. Dashboard
+2. Accounts
+3. Transactions
+4. Reports
+5. Settings
+
+Requirements:
+
+- Active navigation state.
+- Hover state.
+- Clear icons.
+- Accessible labels.
+- Appropriate spacing.
+- Collapsible behavior only if it improves usability.
+
+Do not add unfinished modules such as investments, budgeting or savings goals.
+
+## 5. Mobile Navigation
+
+Create a responsive mobile navigation experience.
+
+Requirements:
+
+- Sidebar should not consume unnecessary mobile screen space.
+- Use a mobile drawer or bottom navigation where appropriate.
+- Ensure navigation is accessible.
+- Prevent background scrolling when an appropriate modal drawer is open.
+- Provide visible active states.
+- Ensure the layout works on narrow screens.
+
+Test common mobile widths, including 320px, 375px and 430px.
+
+## 6. Header
+
+Create a reusable header.
+
+Include:
+
+- Current page title.
+- Optional breadcrumb.
+- User avatar or initials.
+- User menu.
+- Logout action.
+
+Do not display fabricated account balances or financial statistics.
+
+Use authenticated user information from the existing session/profile architecture.
+
+If profile information is unavailable, use a safe fallback.
+
+## 7. User Menu
+
+Implement:
+
+- User display name.
+- Account email if available.
+- Profile/settings navigation.
+- Logout.
+
+Logout must call the existing secure authentication implementation.
+
+Do not duplicate session management or invent another logout mechanism.
+
+Do not show registration links.
+
+## 8. Reusable UI Design System
+
+Build reusable components for:
+
+### Buttons
+
+Variants:
+
+- Primary.
+- Secondary.
+- Outline.
+- Ghost.
+- Destructive.
+
+Include:
+
+- Disabled state.
+- Loading state.
+- Accessible focus state.
+
+### Cards
+
+Support:
+
+- Standard content cards.
+- Metric cards for future dashboard use.
+- Optional header and footer.
+
+Do not fabricate financial data.
+
+### Inputs
+
+Support:
+
+- Labels.
+- Placeholders.
+- Validation messages.
+- Disabled states.
+- Accessible descriptions.
+
+### Select
+
+Support:
+
+- Currency selectors.
+- Account selectors.
+- Category selectors in future modules.
+
+### Dialogs
+
+Support:
+
+- Accessible dialog behavior.
+- Close controls.
+- Appropriate keyboard interactions.
+
+### Status badges
+
+Support:
+
+- Success.
+- Warning.
+- Error.
+- Neutral.
+
+### Loading and Empty States
+
+Build reusable skeletons, loading indicators, empty states and error states.
+
+Keep them visually consistent.
+
+Use an existing compatible component library if one is already installed and appropriate. Do not introduce multiple overlapping UI libraries.
+
+## 9. Typography and Spacing
+
+Establish consistent typography.
+
+Requirements:
+
+- Clear heading hierarchy.
+- Readable body text.
+- Consistent line height.
+- Suitable numeric typography for future financial amounts.
+- Consistent spacing scale.
+- Consistent border radius.
+- Consistent shadows.
+
+Avoid excessively large headings that waste screen space.
+
+## 10. Protected Application Layout
+
+Integrate the shell with the existing authentication architecture.
+
+Requirements:
+
+- Only authenticated users can access the application shell.
+- Unauthenticated users are redirected through the existing login flow.
+- Do not trust client-only authentication state.
+- Preserve server-side session validation.
+- Do not introduce public registration.
+- Do not modify Telegram-only account provisioning.
+
+Keep existing route protection functional.
+
+## 11. Placeholder Pages
+
+Create basic layout placeholders for:
+
+- /dashboard
+- /accounts
+- /transactions
+- /reports
+- /settings
+
+Each page should:
+
+- Use the shared application shell.
+- Display an appropriate title.
+- Use consistent page spacing.
+- Show a useful placeholder or empty state.
+- Avoid fabricated financial information.
+
+Do not implement the actual functionality of these modules.
+
+## 12. Accessibility
+
+Follow accessible UI practices:
+
+- Semantic HTML.
+- Keyboard navigation.
+- Visible focus indicators.
+- Accessible icon buttons.
+- Form labels.
+- Appropriate contrast.
+- Screen-reader-friendly navigation.
+- Dialog focus handling.
+
+## 13. Responsive Testing
+
+Test:
+
+- 320px mobile.
+- 375px mobile.
+- 430px mobile.
+- Tablet widths.
+- 1366px desktop.
+- 1920px desktop.
+
+Ensure:
+
+- No horizontal overflow.
+- Navigation remains usable.
+- Text does not overlap.
+- Cards fit their containers.
+- Buttons remain accessible.
+- Layout does not break when content is longer.
+
+## 14. Performance
+
+Requirements:
+
+- Reuse components.
+- Avoid unnecessary client components.
+- Keep server components where possible.
+- Avoid unnecessary dependencies.
+- Optimize icon usage.
+- Avoid unnecessary animations.
+- Avoid large images in the application shell.
+- Maintain acceptable page-loading performance.
+
+## 15. Vercel Compatibility
+
+Maintain compatibility with Vercel Hobby's technical constraints for development and personal testing.
+
+- No paid Vercel-only dependencies.
+- No persistent processes.
+- No filesystem persistence assumptions.
+- Keep deployment portable to VPS hosting.
+
+Remember that Vercel Hobby is restricted to personal/non-commercial use. Commercial production requires an appropriate hosting plan or another suitable host.
+
+## 16. Testing
+
+Test:
+
+1. Application shell renders.
+2. Desktop sidebar works.
+3. Mobile navigation works.
+4. Active navigation state works.
+5. User menu renders.
+6. Logout works through the existing authentication system.
+7. Protected routes remain protected.
+8. Placeholder pages load.
+9. Loading states render.
+10. Empty states render.
+11. Responsive layouts work.
+12. No horizontal overflow.
+13. TypeScript passes.
+14. Lint passes.
+15. Production build succeeds.
+
+Do not weaken authentication or RLS to pass frontend tests.
+
+## 17. Documentation
+
+Create:
+
+docs/16-web-application-layout-and-design-system.md
+
+Document:
+
+- Design system.
+- Color tokens.
+- Typography.
+- Component structure.
+- Navigation structure.
+- Responsive behavior.
+- Authentication integration.
+- Reusable UI components.
+- Testing results.
+
+## 18. Strict Execution Rules
+
+Do not:
+
+- Build the actual financial dashboard.
+- Implement financial accounts.
+- Implement income or expenses.
+- Implement transfers.
+- Build financial reports.
+- Build the Telegram bot.
+- Build admin functionality.
+- Add investments.
+- Add advanced budgeting.
+- Add savings goals.
+- Add public registration.
+- Replace the authentication architecture.
+- Deploy to production.
+
+## Completion Report
+
+Report:
+
+1. Application shell implementation.
+2. Sidebar implementation.
+3. Mobile navigation implementation.
+4. Header and user menu.
+5. Reusable UI components.
+6. Design tokens.
+7. Placeholder pages.
+8. Authentication integration.
+9. Responsive testing results.
+10. TypeScript and lint results.
+11. Production build result.
+12. Documentation created.
+13. Confirmation that Telegram-only account creation remains enforced.
+14. Confirmation that no production services were modified.
+
+DONE
+

@@ -464,3 +464,72 @@ h1 {
     margin-left: auto;
   }
 }
+
+.app-shell {
+  min-height: 100svh;
+  background: #f5f7fa;
+  color: #182230;
+}
+
+.app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 228px;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 16px;
+  border-right: 1px solid #e4e7ec;
+  background: #fff;
+}
+
+.app-brand { display: flex; align-items: center; gap: 10px; color: #0a2342; font-size: 14px; font-weight: 800; text-decoration: none; }
+.app-nav { display: grid; gap: 4px; margin-top: 34px; }
+.app-nav a { padding: 10px 12px; border-radius: 6px; color: #667085; font-size: 13px; font-weight: 700; text-decoration: none; }
+.app-nav a:hover { background: #eef3f8; color: #0a2342; }
+.app-user { display: flex; align-items: center; gap: 9px; margin-top: auto; padding: 12px 8px 4px; border-top: 1px solid #e4e7ec; }
+.app-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 50%; background: #163b63; color: #fff; font-size: 11px; font-weight: 800; }
+.app-avatar--small { width: 30px; height: 30px; flex-basis: 30px; }
+.app-user-name { min-width: 0; overflow: hidden; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.app-main { min-height: 100svh; margin-left: 228px; }
+.app-header { position: sticky; z-index: 20; top: 0; min-height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 12px clamp(20px, 4vw, 48px); border-bottom: 1px solid #e4e7ec; background: rgba(255, 255, 255, 0.96); }
+.app-header h1 { font-size: 18px; line-height: 1.2; }
+.app-header-actions { display: flex; align-items: center; gap: 10px; }
+.app-content { width: min(100% - 40px, 1120px); margin: 0 auto; padding: 36px 0 72px; }
+.app-mobile-nav { display: none; }
+.page-section { border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; padding: clamp(20px, 4vw, 32px); }
+.page-section h1 { margin: 0; font-size: 28px; }
+.ui-card { border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; }
+.ui-button { min-height: 40px; padding: 9px 14px; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
+.ui-button--primary { border: 1px solid #163b63; background: #163b63; color: #fff; }
+.ui-button--secondary { border: 1px solid #3478c9; background: #3478c9; color: #fff; }
+.ui-button--outline { border: 1px solid #b7c0cd; background: #fff; color: #182230; }
+.ui-button--ghost { border: 1px solid transparent; background: transparent; color: #163b63; }
+.ui-button--destructive { border: 1px solid #dc5555; background: #dc5555; color: #fff; }
+.ui-button:disabled { cursor: wait; opacity: 0.55; }
+.ui-empty { display: grid; min-height: 180px; place-content: center; justify-items: center; padding: 28px; text-align: center; }
+.ui-empty strong { color: #182230; font-size: 14px; }
+.ui-empty p { max-width: 420px; margin: 8px 0 0; color: #667085; font-size: 13px; }
+.ui-badge { display: inline-flex; min-height: 24px; align-items: center; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+.ui-badge--success { background: #e8f6ef; color: #137653; }
+.ui-badge--warning { background: #fff3df; color: #946319; }
+.ui-badge--error { background: #fdeaea; color: #b43d3d; }
+.ui-badge--neutral { background: #edf1f5; color: #667085; }
+.ui-select { min-height: 44px; width: 100%; border: 1px solid #b9c3b9; border-radius: 2px; background: #fff; color: #182230; padding: 10px 12px; }
+.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+.dashboard-panel { min-width: 0; border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; }
+.dashboard-panel h2 { margin: 0; padding: 16px 18px 0; font-size: 13px; }
+.dashboard-panel .ui-empty { min-height: 220px; }
+.transaction-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+
+@media (max-width: 760px) {
+  .app-sidebar { display: none; }
+  .app-main { margin-left: 0; padding-bottom: 68px; }
+  .app-header { min-height: 60px; }
+  .app-header h1 { font-size: 16px; }
+  .app-content { width: min(100% - 28px, 1120px); padding-top: 20px; }
+  .app-mobile-nav { position: fixed; z-index: 30; inset: auto 0 0; min-height: 64px; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid #e4e7ec; background: #fff; }
+  .app-mobile-nav a { display: grid; min-width: 0; place-items: center; padding: 8px 2px; color: #667085; font-size: 10px; font-weight: 750; text-align: center; text-decoration: none; }
+  .app-mobile-nav a:hover { color: #0a2342; }
+  .app-header-actions .app-avatar { display: none; }
+  .dashboard-grid { grid-template-columns: 1fr; }
+}

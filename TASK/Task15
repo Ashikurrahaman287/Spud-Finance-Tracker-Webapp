@@ -1,0 +1,529 @@
+# TASK 15 — Finance Tracker: Transfers, Transaction History, Filters & Search
+
+## Role
+
+Act as a Senior Full-Stack Engineer specializing in financial systems and transaction-ledger architecture.
+
+Implement account-to-account transfers and a complete transaction history experience.
+
+Use the existing financial engine, database schema, RLS policies, API architecture and frontend design system.
+
+This task must preserve financial accuracy, transaction history and auditability.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before editing:
+
+1. Inspect Tasks 01–14 documentation.
+2. Inspect the financial_accounts schema.
+3. Inspect transactions and account_entries.
+4. Inspect transfer functionality from Task 10.
+5. Inspect idempotency implementation.
+6. Inspect reversal and correction logic.
+7. Inspect transaction list and details from Task 14.
+8. Inspect workspace RLS policies.
+9. Inspect account currency rules.
+10. Inspect existing dashboard integration.
+
+If safe atomic transfers are not already supported by the financial engine, implement the missing backend operation with isolated tests before building the UI.
+
+Do not create a separate transfer ledger.
+
+## 2. Account-to-Account Transfers
+
+Build the transfer creation experience.
+
+Form fields:
+
+- Source account.
+- Destination account.
+- Amount.
+- Transfer date.
+- Description or note.
+
+Requirements:
+
+- Source account is required.
+- Destination account is required.
+- Amount must be greater than zero.
+- Source and destination must be different.
+- Both accounts must belong to the authorized workspace.
+- Archived accounts cannot be selected.
+- Display source and destination currencies.
+- Validate available account and transaction permissions.
+- Provide a clear confirmation before posting.
+
+## 3. Transfer Financial Rules
+
+Transfers must follow the financial engine rules from Task 10.
+
+For a same-currency transfer:
+
+Example:
+
+Cash balance: ৳10,000
+
+Transfer: ৳3,000 from Cash to bKash.
+
+Result:
+
+Cash: ৳7,000
+
+bKash: increases by ৳3,000.
+
+Ledger:
+
+Source account entry: -300000 minor units.
+
+Destination account entry: +300000 minor units.
+
+Both entries must belong to the same transfer transaction.
+
+The entire operation must be atomic.
+
+If either entry fails, neither entry may be committed.
+
+A transfer:
+
+- Is not income.
+- Is not an expense.
+- Must not increase income totals.
+- Must not increase expense totals.
+- Must not be counted as new money in net worth.
+
+## 4. Cross-Currency Transfers
+
+Do not treat different currencies as equal.
+
+Example:
+
+Source: USD account.
+
+Destination: BDT account.
+
+A cross-currency transfer requires:
+
+- Source amount.
+- Destination amount.
+- Explicit exchange rate.
+- Rate direction and representation.
+- Defined precision.
+- Defined rounding policy.
+- Appropriate audit metadata.
+
+If the existing financial engine does not safely support cross-currency transfers, reject them with a clear explanation.
+
+Do not invent exchange rates or silently convert amounts.
+
+Do not introduce an external exchange-rate API in this task.
+
+## 5. Transfer Confirmation
+
+Before posting, display:
+
+- Source account.
+- Destination account.
+- Transfer amount.
+- Currency.
+- Date.
+- Description.
+
+For cross-currency transfers, if supported, also show the exchange rate and destination amount.
+
+Make it clear that a transfer moves existing money between accounts.
+
+Do not claim that the transfer is complete until the backend confirms success.
+
+## 6. Transfer Details
+
+Create a transfer detail view.
+
+Display:
+
+- Source account.
+- Destination account.
+- Source amount.
+- Destination amount when applicable.
+- Currency or currencies.
+- Transaction date.
+- Description.
+- Created timestamp.
+- Status.
+- Reversal information if applicable.
+
+Both account entries must be traceable to the same transfer.
+
+## 7. Transfer Corrections and Reversals
+
+Never silently edit posted transfer ledger entries.
+
+Use the financial engine's established reversal mechanism.
+
+Requirements:
+
+- Reverse both transfer entries atomically.
+- Preserve the original transaction.
+- Create the required reversal relationship.
+- Prevent duplicate reversals.
+- Record an audit event.
+- Ensure reversed transfers no longer affect the final account balances.
+- Prevent invalid status transitions.
+
+If the existing engine cannot safely reverse a transfer, do not expose a misleading reversal action.
+
+Implement and test the required backend support first.
+
+## 8. Unified Transaction History
+
+Build a complete transaction history page.
+
+Route:
+
+/transactions
+
+Display:
+
+- Income.
+- Expenses.
+- Transfers.
+
+Each row should include:
+
+- Transaction description.
+- Transaction type.
+- Category where applicable.
+- Account or source/destination accounts.
+- Date.
+- Amount.
+- Currency.
+- Status.
+
+For transfers, make the source and destination accounts clear.
+
+For income and expenses, show the affected account.
+
+Do not duplicate a transfer as two independent user-facing transactions.
+
+One transfer should appear as one transaction with two account effects.
+
+## 9. Search
+
+Implement transaction search.
+
+Allow searching by:
+
+- Description.
+- Merchant or source name, if supported.
+- Category name where practical.
+- Account name where practical.
+
+Requirements:
+
+- Search only within the authenticated user's authorized workspace.
+- Validate search input.
+- Use safe parameterized queries.
+- Apply reasonable query limits.
+- Debounce frontend search.
+- Avoid loading the full transaction database into the browser.
+
+Do not expose another user's records through search.
+
+## 10. Filters
+
+Provide filters for:
+
+### Transaction type
+
+- All.
+- Income.
+- Expense.
+- Transfer.
+
+### Date range
+
+- Today.
+- This week.
+- This month.
+- Last month.
+- Last 30 days.
+- Last 90 days.
+- This year.
+- Custom range.
+
+### Financial account
+
+Allow selecting one or more authorized accounts.
+
+For transfers, match a transaction when either the source or destination account matches the selected account.
+
+### Category
+
+Allow selecting appropriate income or expense categories.
+
+Transfers should not be assigned income or expense categories unless the approved schema explicitly supports transfer categories.
+
+### Status
+
+Where appropriate:
+
+- Posted.
+- Draft.
+- Reversed.
+- Voided.
+
+Ensure status filters do not accidentally change the financial meaning of transaction totals.
+
+## 11. Sorting
+
+Support:
+
+- Newest first.
+- Oldest first.
+- Highest amount.
+- Lowest amount.
+
+Define deterministic sorting by adding a stable secondary key, such as transaction ID.
+
+Do not allow arbitrary SQL column names from client requests.
+
+## 12. Pagination
+
+Use server-side pagination.
+
+Requirements:
+
+- Limit records per request.
+- Support large transaction histories.
+- Prefer cursor-based pagination when practical.
+- Avoid loading all records into the browser.
+- Preserve search and filter state between page requests.
+- Provide clear loading and end-of-results states.
+
+## 13. URL State
+
+Where practical, store search and filters in URL search parameters.
+
+Example:
+
+/transactions?type=expense&account=ACCOUNT_ID&from=2026-11-01&to=2026-11-30
+
+Requirements:
+
+- Validate all URL parameters server-side.
+- Do not trust account IDs or workspace IDs from URLs.
+- Invalid filters should produce safe validation errors or documented defaults.
+- Browser back/forward navigation should preserve filter state.
+
+## 14. Backend API
+
+Use existing API conventions.
+
+Suggested endpoints:
+
+POST /api/v1/transfers
+
+GET /api/v1/transfers/:transactionId
+
+GET /api/v1/transactions
+
+GET /api/v1/transactions/:transactionId
+
+POST /api/v1/transactions/:transactionId/reverse
+
+Use existing route conventions if they differ.
+
+The unified transaction endpoint should support validated parameters for:
+
+- Type.
+- Date range.
+- Account.
+- Category.
+- Status.
+- Search.
+- Sorting.
+- Pagination.
+
+All queries must be scoped to trusted workspace membership.
+
+## 15. Idempotency and Duplicate Prevention
+
+Protect transfers and transaction operations against:
+
+- Double clicks.
+- Network retries.
+- Request replay.
+- Duplicate Telegram or web submissions in future integrations.
+
+Rules:
+
+- Use the existing idempotency architecture.
+- Same key and same payload returns the original result.
+- Same key with different payload is rejected.
+- Never create duplicate transfer entries.
+- Never create duplicate transfer transactions.
+
+## 16. Frontend Components
+
+Suggested structure:
+
+components/
+  transfers/
+    TransferForm.tsx
+    TransferAccountSelector.tsx
+    TransferConfirmation.tsx
+    TransferDetails.tsx
+    TransferStatusBadge.tsx
+
+components/
+  transactions/
+    TransactionHistory.tsx
+    TransactionFilters.tsx
+    TransactionSearch.tsx
+    TransactionTypeFilter.tsx
+    TransactionDateFilter.tsx
+    TransactionAccountFilter.tsx
+    TransactionCategoryFilter.tsx
+    TransactionSort.tsx
+    TransactionPagination.tsx
+    TransactionHistorySkeleton.tsx
+    TransactionHistoryEmptyState.tsx
+
+Reuse existing components instead of duplicating them.
+
+## 17. Dashboard Integration
+
+Ensure:
+
+- Transfers update both account balances.
+- Dashboard income is unchanged by transfers.
+- Dashboard expenses are unchanged by transfers.
+- Account history shows the appropriate transfer activity.
+- Recent transactions show transfers as one transaction.
+- Reversed transfers reconcile correctly.
+
+## 18. Security
+
+Test:
+
+- User A cannot transfer from User B's account.
+- User A cannot transfer into User B's account.
+- User A cannot view User B's transfer details.
+- User A cannot search User B's transactions.
+- Archived accounts cannot participate in transfers.
+- Anonymous requests are rejected.
+- Users cannot insert arbitrary ledger entries.
+- Users cannot manipulate workspace ownership.
+- Users cannot reverse transactions belonging to another workspace.
+
+Maintain existing RLS policies.
+
+Do not expose service-role credentials.
+
+## 19. Testing
+
+Create tests covering:
+
+1. Successful same-currency transfer.
+2. Source account decreases correctly.
+3. Destination account increases correctly.
+4. Transfer is not counted as income.
+5. Transfer is not counted as expense.
+6. Source and destination cannot be the same.
+7. Cross-workspace transfer is rejected.
+8. Archived account transfer is rejected.
+9. Cross-currency transfer is rejected if unsupported.
+10. Atomic rollback when either ledger operation fails.
+11. Duplicate transfer prevention.
+12. Transfer reversal.
+13. Duplicate reversal prevention.
+14. Unified transaction history.
+15. Search.
+16. Date filtering.
+17. Account filtering.
+18. Category filtering.
+19. Status filtering.
+20. Sorting.
+21. Pagination.
+22. Workspace isolation.
+23. Dashboard reconciliation.
+
+Use isolated test data.
+
+## 20. Performance
+
+- Use database-side filtering.
+- Use appropriate indexes.
+- Avoid loading full transaction histories.
+- Avoid N+1 queries.
+- Avoid expensive unbounded search.
+- Ensure pagination is stable.
+- Avoid fetching unnecessary transaction details in list responses.
+
+## 21. Documentation
+
+Create:
+
+docs/20-transfers-transaction-history-and-search.md
+
+Document:
+
+- Transfer workflow.
+- Atomic ledger behavior.
+- Currency restrictions.
+- Reversal handling.
+- Transaction history.
+- Search and filters.
+- Pagination.
+- URL state.
+- API contracts.
+- Security.
+- Tests.
+- Known limitations.
+
+## 22. Strict Scope Restrictions
+
+Do not:
+
+- Build the category management settings module.
+- Build financial reports.
+- Build the Telegram bot.
+- Build admin functionality.
+- Add investments.
+- Add advanced budgeting.
+- Add savings goals.
+- Add automatic currency conversion.
+- Add public registration.
+- Rewrite the existing financial engine without documenting and testing the change.
+- Modify production data.
+
+## 23. Vercel Compatibility
+
+Maintain compatibility with request-driven Vercel functions and portable VPS hosting.
+
+Do not introduce persistent background workers, long-running server processes, local filesystem persistence or paid Vercel-only dependencies.
+
+Remember that Vercel Hobby is restricted to personal/non-commercial use. Commercial production requires an appropriate hosting plan or another suitable host.
+
+## 24. Completion Report
+
+Report:
+
+1. Transfer creation.
+2. Transfer confirmation.
+3. Transfer details.
+4. Cross-currency handling.
+5. Atomic ledger implementation.
+6. Transfer reversal behavior.
+7. Unified transaction history.
+8. Search and filtering.
+9. Sorting and pagination.
+10. URL state.
+11. Dashboard integration.
+12. Security and RLS test results.
+13. TypeScript, lint and build results.
+14. Documentation created.
+15. Confirmation that no production data was modified.
+16. Confirmation that Telegram-only account creation remains enforced.
+
+DONE
+

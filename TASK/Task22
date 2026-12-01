@@ -1,0 +1,420 @@
+# TASK 22 — Finance Tracker: Admin Authentication, Roles & Permissions
+
+## Role
+
+Act as a Senior Security Architect and Full-Stack Engineer specializing in Next.js, Supabase Auth, PostgreSQL RLS, RBAC and multi-tenant SaaS administration.
+
+Build the administrative authentication and authorization foundation for Finance Tracker.
+
+This task establishes secure admin access and role-based permissions. It does not build the complete admin dashboard.
+
+## 1. Mandatory Pre-Implementation Inspection
+
+Before editing, inspect:
+
+1. Tasks 01–21 documentation.
+2. Existing Next.js application architecture.
+3. Supabase Auth implementation.
+4. User authentication and session handling.
+5. Existing database roles and permissions.
+6. PostgreSQL RLS policies and grants.
+7. Admin-related tables and audit logs.
+8. Backend API authorization middleware.
+9. Telegram bot provisioning and identity architecture.
+10. Existing protected routes and tests.
+
+Identify existing authorization mechanisms before introducing new ones.
+
+Do not create a competing authentication system.
+
+If the current architecture cannot securely distinguish administrators from regular users, stop and report the issue before implementing permissions.
+
+## 2. Core Admin Security Rules
+
+The administrative system must follow these rules:
+
+- Admin access must be separate from ordinary user navigation.
+- Admin roles must be assigned server-side.
+- Users must never be able to modify their own roles.
+- Frontend route hiding is not authorization.
+- Every administrative API must verify permissions server-side.
+- PostgreSQL RLS must continue protecting private financial data.
+- Supabase service-role credentials must remain server-only.
+- Admin access must be auditable.
+- Admin authentication must use the existing Supabase Auth identity system.
+
+Never trust role values supplied through:
+
+- Request bodies.
+- Query parameters.
+- Browser localStorage.
+- Cookies that are not securely validated.
+- User-editable profile metadata.
+- Telegram messages.
+
+## 3. Role-Based Access Control
+
+Implement the following role hierarchy.
+
+### Regular User
+
+Permissions:
+
+- Access personal workspace.
+- Manage personal financial accounts.
+- Manage personal transactions.
+- Access personal reports.
+- Manage personal settings.
+
+No administrative access.
+
+###
+
+Restrictions:
+
+- No unrestricted access to transactions.
+- No unrestricted access to account balances.
+- No changing financial records.
+- No assigning administrator roles.
+- No ordinary user account creation.
+- No access to passwords or authentication secrets.
+
+### Super Admin
+
+Permissions:
+
+- Full administrative configuration.
+- Assign and revoke administrative roles.
+- Manage admin access.
+- Manage platform-level settings.
+- Review security and administrative audit events.
+- Perform authorized administrative actions.
+
+Even super-admin privileges must not automatically bypass financial privacy controls.
+
+Any exceptional access to individual financial data must use a separately designed, explicitly authorized, time-limited and audited process. Do not implement unrestricted financial-data access as a shortcut.
+
+## 4. Admin Authentication
+
+Implement a dedicated admin authentication experience.
+
+Suggested route:
+
+`/admin/login`
+
+Requirements:
+
+- Use the existing Supabase Auth architecture.
+- Support the credential mechanism approved in the authentication documentation.
+- Do not assume username/password support if the existing Supabase Auth configuration does not provide it.
+- Verify the authenticated user's administrator role on the server.
+- Reject regular users even when they have valid website sessions.
+- Use secure session handling.
+- Enforce appropriate session expiration.
+- Protect sensitive admin operations against CSRF where applicable.
+- Rate-limit login attempts.
+- Provide safe error messages.
+- Do not reveal whether a particular email or account has an admin role.
+
+Suggested protected route:
+
+`/admin`
+
+If the user is not authenticated, redirect to `/admin/login`.
+
+If authenticated but lacking an authorized admin role, deny access.
+
+Never rely on client-side redirects as the only protection.
+
+## 5. Admin Account Creation and Bootstrap
+
+There must be no public admin registration page.
+
+Do not add an admin signup API.
+
+Do not add an ordinary admin shortcut for creating user accounts.
+
+Create a secure initial super-admin bootstrap procedure.
+
+Requirements:
+
+- Document how the first super-admin is established.
+- Use a controlled, server-side setup process.
+- Require an existing authenticated Supabase Auth identity.
+- Verify the intended identity explicitly.
+- Prevent arbitrary users from claiming super-admin status.
+- Make bootstrap idempotent.
+- Disable or permanently close the bootstrap mechanism after successful initialization.
+- Record the bootstrap action in the administrative audit log.
+
+If secure bootstrap cannot be completed without manual operator approval, provide the documented manual setup procedure and stop before assigning privileges automatically.
+
+Do not hardcode an email address or password.
+
+## 6. Database Role Architecture
+
+Inspect the existing database before adding tables.
+
+If required, implement a server-controlled role model.
+
+Suggested structure:
+
+`admin_roles`
+
+- id
+- user_id
+- role
+- assigned_by
+- created_at
+- updated_at
+
+`admin_permissions` (only if the existing architecture benefits from a separate permission registry).
+
+Requirements:
+
+- Foreign keys to existing Auth identities.
+- Unique user-role constraints.
+- Valid role constraints.
+- Server-only role assignment.
+- No user self-promotion.
+- No public insert/update/delete permissions.
+- Appropriate indexes.
+- Audit role assignment and revocation.
+- Protect role records with restrictive RLS and database grants.
+
+Do not duplicate role information unnecessarily if an approved centralized RBAC structure already exists.
+
+Never store authoritative roles in user-editable profile fields.
+
+## 7. Permission Enforcement
+
+Implement centralized server-side authorization helpers.
+
+Examples:
+
+- `requireAdmin()`
+- `requireSupport()`
+- `requireSuperAdmin()`
+- `hasPermission()`
+- `authorizeAdminAction()`
+
+Use the actual architecture and naming conventions where possible.
+
+Every protected API must enforce its own permission check.
+
+Examples:
+
+- User metadata access requires an authorized support/admin permission.
+- Admin role assignment requires super-admin permission.
+- Platform configuration requires the appropriate administrative permission.
+- Financial record access remains independently restricted.
+
+Do not assume that accessing `/admin` means every admin API is automatically authorized.
+
+## 8. Admin Route Protection
+
+Protect the administrative route namespace.
+
+Suggested routes:
+
+- `/admin/login`
+- `/admin`
+- `/admin/users`
+- `/admin/activity`
+- `/admin/security`
+- `/admin/settings`
+
+Only build the authentication and route protection foundation in this task.
+
+The complete dashboard content and user-management interface will be implemented in Task 23.
+
+Add suitable loading, unauthorized and error states.
+
+## 9. Administrative Audit Logging
+
+Use the existing admin audit architecture.
+
+Record:
+
+- Admin login success and failure events where appropriate.
+- Session-related security events.
+- Role assignments.
+- Role revocations.
+- Permission-denied events for sensitive operations.
+- Administrative configuration changes.
+- Sensitive user-status changes.
+
+Each event should contain appropriate metadata:
+
+- Actor ID.
+- Action.
+- Target resource identifier where appropriate.
+- Timestamp.
+- Outcome.
+- Request correlation ID.
+- Relevant non-sensitive metadata.
+
+Requirements:
+
+- Audit records must be server-generated.
+- Ordinary users cannot modify audit records.
+- Admins cannot silently rewrite their audit history.
+- Avoid storing passwords, access tokens, session tokens or private financial records in audit logs.
+
+## 10. Privacy and Financial Data Separation
+
+This requirement is critical.
+
+The admin system must not grant automatic access to:
+
+- Individual income transactions.
+- Individual expenses.
+- Private account balances.
+- Private financial account details.
+- Full transaction histories.
+- Private financial descriptions.
+
+Administrative statistics should use privacy-preserving aggregate data where possible.
+
+If support requires investigating a user-reported issue involving private financial data, design an explicit, consent-based and auditable workflow as a separate future decision.
+
+Do not implement unrestricted financial-record browsing.
+
+## 11. API Security
+
+Create or update admin API authorization infrastructure.
+
+Suggested routes:
+
+GET /api/admin/v1/me
+
+GET /api/admin/v1/permissions
+
+Adapt to existing API conventions.
+
+Requirements:
+
+- Verify the Supabase session server-side.
+- Resolve role assignments from trusted database records.
+- Enforce permissions on every request.
+- Validate input.
+- Return standardized error responses.
+- Apply rate limits to sensitive operations.
+- Use least-privilege database access.
+- Do not expose service-role credentials.
+- Do not allow clients to submit trusted actor IDs.
+
+Do not implement public user-provisioning endpoints.
+
+## 12. Frontend Admin Authentication Experience
+
+Create a minimal admin login interface consistent with the Finance Tracker design system.
+
+Requirements:
+
+- Dedicated admin login page.
+- Responsive layout.
+- Secure session handling.
+- Clear loading state.
+- Invalid credentials handling.
+- Unauthorized access handling.
+- Session expiration handling.
+- Logout action.
+- No public admin registration link.
+
+Create a minimal protected admin layout placeholder.
+
+Do not build the full analytics dashboard yet.
+
+## 13. Testing
+
+Create automated tests covering:
+
+1. Regular user denied admin access.
+2. Support cannot access admin-only operations.
+3. Admin cannot assign super-admin privileges.
+4. Super-admin can manage authorized admin roles.
+5. User cannot change their own role.
+6. Client-supplied role is ignored.
+7. Client-supplied actor ID is ignored.
+8. Unauthenticated admin API request rejected.
+9. Unauthorized admin API request rejected.
+10. Session expiration.
+11. Secure logout.
+12. Bootstrap authorization.
+13. Bootstrap cannot run repeatedly.
+14. Role revocation takes effect.
+15. RLS prevents unauthorized role access.
+16. RLS continues protecting private financial records.
+17. Admin audit records cannot be modified by ordinary users.
+18. No public admin signup exists.
+19. No public ordinary-user provisioning exists.
+20. No administrator can create ordinary user accounts through an alternative route.
+
+Use isolated test identities and test databases.
+
+Do not modify production administrator accounts or production data.
+
+## 14. Documentation
+
+Create:
+
+`docs/27-admin-authentication-and-rbac.md`
+
+Document:
+
+- Admin authentication architecture.
+- Role hierarchy.
+- Permission matrix.
+- Database role model.
+- Initial super-admin bootstrap.
+- Route protection.
+- API authorization.
+- Audit logging.
+- Financial privacy boundaries.
+- Session security.
+- Testing results.
+- Known limitations.
+
+Also update the main architecture documentation if the RBAC design changes.
+
+## 15. Strict Scope Restrictions
+
+Do not:
+
+- Build the complete admin dashboard.
+- Build the full user-management interface.
+- Allow admins to create ordinary users.
+- Add public admin registration.
+- Add public user registration.
+- Allow unrestricted financial-record access.
+- Add admin financial editing tools.
+- Change Telegram-only account provisioning.
+- Change the financial engine.
+- Modify production administrator accounts.
+- Deploy to production.
+
+## 16. Completion Report
+
+Report:
+
+1. Existing authentication architecture inspected.
+2. Roles implemented.
+3. Permission model.
+4. Database changes.
+5. Admin login functionality.
+6. Server-side route protection.
+7. API authorization.
+8. Super-admin bootstrap procedure.
+9. Audit logging.
+10. Financial privacy protections.
+11. Automated test results.
+12. Build, lint and type-check results.
+13. Documentation created.
+14. Remaining security risks.
+15. Confirmation that public registration remains unavailable.
+16. Confirmation that ordinary user provisioning remains Telegram-only.
+17. Confirmation that production data was not modified.
+
+DONE
+
