@@ -4,7 +4,7 @@ This guide covers a clean Windows development setup, local Supabase, Vercel fron
 
 For the numbered go/no-go release process starting from Supabase login, follow the [production launch checklist](./31-production-launch-checklist.md).
 
-> **Launch status: NOT READY for production financial use.** The web app passes local lint, type-check, and production-build checks, but no hosted Supabase project has been configured or verified. The bot's signed internal API, account linking, and financial commands are not implemented. Do not use real customer financial data or a production Telegram bot token until those features and the production launch gates are complete. A Vercel deployment can host the frontend, but it does not complete or validate the product backend.
+> **Launch status: NOT independently verified for production financial use.** The bot API supports signed pairing, income/expense writes, and summaries after migration `20261201001000` is applied and matching server-only Vercel secrets are configured. This workspace has not verified these flows against your hosted project. Public web registration, true debt/loan balances, bot transfers, restore, monitoring, and production end-to-end checks remain outstanding.
 
 ## 1. What runs where
 
@@ -18,7 +18,7 @@ Telegram <──long polling── Docker bot on your laptop ──HTTPS──> 
 - Vercel hosts the Next.js frontend and its Route Handlers.
 - Supabase is a separately provisioned service. Development and production must use separate projects and credentials.
 - Docker Compose runs only the bot. It does not host Next.js, PostgreSQL, or Supabase.
-- The bot currently responds with setup/help text. `/link` is not a working account-link flow, and financial bot operations are not implemented.
+- Bot pairing and finance commands use signed internal Vercel APIs; they require the newest migration and matching secrets. `/Debt` is an expense shortcut, not a loan/debt ledger.
 - `GET /api/v1/health` currently reports web-process status only. It does not verify Supabase connectivity or prove the bot's internal API authentication works.
 
 ## 2. Prerequisites
@@ -152,7 +152,7 @@ Use `pnpm exec supabase test db` only where the local Supabase test dependencies
 - Run `pnpm lint`, `pnpm typecheck`, and `pnpm build` locally.
 - Decide whether the app is personal/non-commercial or commercial. Vercel Hobby is restricted to personal, non-commercial use; choose an eligible commercial plan for a commercial service.
 - Create or identify the correct Supabase project for the Vercel environment. Do not use development credentials for production.
-- Do not deploy the site as an announcement that Telegram financial operations are ready. They are not implemented.
+- Do not announce Telegram financial operations as ready until the hosted migration, secrets, and end-to-end workflow have been verified.
 
 ### Create the Vercel project
 
@@ -213,7 +213,7 @@ For a frontend-only failure, use Vercel's deployment list to promote the last kn
 No hosted project is currently linked. Do not proceed to production until the development workflow and release gates are complete.
 
 1. Create a dedicated Supabase **development** project. Keep its project ref, database password, and access token in a secure password manager.
-2. Review every pending file in `supabase/migrations/` in order. There are nine numbered migrations in the current repository. Check compatibility with the actual hosted PostgreSQL version and inspect the remote schema/history before applying anything.
+2. Review every pending file in `supabase/migrations/` in order. There are ten numbered migrations in the current repository. Check compatibility with the actual hosted PostgreSQL version and inspect the remote schema/history before applying anything.
 3. Authenticate the CLI interactively:
 
    ```powershell
@@ -242,10 +242,10 @@ After applying migration `20261201001000_telegram_bot_operations.sql` and config
 
 Therefore:
 
-- Use only a **test bot token** while developing this placeholder.
-- Do not connect real users, accept credentials in Telegram, or rely on this bot for financial operations.
+- Use a **test bot token** until the hosted integration has been verified end to end.
+- Do not accept credentials in Telegram or rely on this bot as a substitute for review of financial records.
 - Do not assume that a Docker container being "Up" means authenticated backend integration works.
-- Complete and test signed request authentication, replay protection, account linking, authorization, idempotency, and bot financial workflows before using a production token.
+- Do not use a production token until signed request authentication, replay protection, account linking, authorization, idempotency, and hosted bot workflows are tested.
 
 ### Create the local bot environment file
 
@@ -326,7 +326,7 @@ Docker's restart policy does not keep a sleeping, powered-off, disconnected, or 
 - Check `docker compose ps` and recent logs after Windows/Docker restarts.
 - Protect the laptop account and disk because `apps/bot/.env` contains a bot token. Use device encryption and restrict local account access.
 
-If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows signs out/reboots without Docker restarting, the bot will be offline. For dependable business-critical 24/7 service, a managed always-on host is more reliable than a personal laptop; this repository's current Task25 launch audit is **NOT READY**.
+If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows signs out/reboots without Docker restarting, the bot will be offline. For dependable business-critical 24/7 service, a managed always-on host is more reliable than a personal laptop.
 
 ## 9. Environment variable reference
 
@@ -377,7 +377,7 @@ Do not treat deployment as a production launch until all applicable items are ve
 - [ ] Production smoke tests use a dedicated test identity and clearly labeled data.
 - [ ] Production deployment has explicit owner approval.
 
-Current status from the repository audit: **NOT READY**. This guide makes no deployment, creates no hosted project, does not apply hosted migrations, and does not provide production credentials.
+Current status from this workspace: **NOT independently verified**. This guide makes no deployment, creates no hosted project, does not apply hosted migrations, and does not provide production credentials.
 
 ## Official references
 

@@ -2,7 +2,7 @@
 
 This is the ordered operator checklist for moving Finance Tracker toward production. Complete each step in order and keep a record of the project/environment names and results. **Never paste credentials, API keys, database passwords, access tokens, or Telegram tokens into this document, Git, chat, or logs.**
 
-> **Current launch status: STOP — NOT READY for public financial use.** The local frontend build passes, but the repository audit found no hosted project verification, no website registration flow, incomplete Telegram account provisioning/internal API authentication, and incomplete live end-to-end tests. A successful Vercel build or a green `/api/v1/health` response does not clear these blockers. The health endpoint only indicates that the web process answered.
+> **Current launch status: NOT independently verified for public financial use.** Bot pairing, signed transaction commands, and summaries are implemented, but the hosted migration, matching secrets, and production end-to-end flow must still be verified. A successful Vercel build or a green `/api/v1/health` response does not clear these blockers. The health endpoint only indicates that the web process answered.
 
 ## What “launch today” can mean
 
@@ -16,7 +16,7 @@ This is the ordered operator checklist for moving Finance Tracker toward product
 
 - [ ] Choose one: public preview/demo, private test, or public financial service.
 - [ ] Decide whether the launch is commercial. If it is, use a Vercel plan permitted for commercial use; Vercel Hobby is restricted to personal, non-commercial use.
-- [ ] Keep Telegram out of scope for public financial use until its security and workflows are implemented and tested.
+- [ ] Keep Telegram out of scope for public financial use until its hosted security and workflows are verified.
 - [ ] Decide which account onboarding flow the public web app will use.
 
 **Current blocker:** the website has login and recovery pages but no public registration page. Telegram-based provisioning/linking is unfinished. New public users therefore do not have a supported, tested account-creation path. Do not work around this by enabling arbitrary database inserts or sharing an admin/service key.
@@ -79,7 +79,7 @@ pnpm exec supabase migration list --remote
 
 Before any push, independently confirm in the Supabase Dashboard that the linked project ref is the development project. Review its current schema and migration history. Do not assume it is empty.
 
-The repository currently has nine numbered migrations under `supabase/migrations/`, from `20261201000100` through `20261201000900`. Review all of them and check the remote PostgreSQL version before applying.
+The repository currently has ten numbered migrations under `supabase/migrations/`, from `20261201000100` through `20261201001000`. Review all of them and check the remote PostgreSQL version before applying.
 
 Preview the pending migration operation:
 
@@ -169,12 +169,14 @@ Admin login and RBAC are not implemented. Either:
 
 Do not grant administrative access based on editable profile metadata or client-supplied role values.
 
-### 9. Keep the Telegram bot disabled for financial use
+### 9. Configure and verify the Telegram bot
 
 The bot has signed pairing, transaction, and summary routes, but they require migration `20261201001000`, matching server-only secrets, and end-to-end testing against the deployed project. Bot transfers, account creation, and true debt/loan balances remain unsupported.
 
-- [ ] Do not use a production token or invite real users until those features are implemented and tested.
-- [ ] If later testing the placeholder bot, use a separate test token and the Docker steps in [the development and deployment guide](./30-development-and-deployment-guide.md).
+- [ ] Configure `SUPABASE_SECRET_KEY` and `BOT_INTERNAL_API_SECRET` as server-only Vercel variables; the latter must match the bot's local Docker environment.
+- [ ] Apply and verify migration `20261201001000` in the same Supabase project used by Vercel.
+- [ ] Use a separate test bot token first; generate a pairing code from signed-in Settings and test `/link`, `/Debt`, `/Income`, `/Today`, `/L7`, and `/L30` in private chat.
+- [ ] Do not invite public users until hosted authorization, idempotency, logging, and financial results have been verified.
 - [ ] Do not mistake Docker's restart policy for availability: a sleeping/offline laptop takes the bot offline.
 
 ## Phase D — Provision production separately

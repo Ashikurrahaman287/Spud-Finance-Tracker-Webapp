@@ -104,7 +104,8 @@ class BackendApiClient:
             raise BackendApiError("Finance Tracker backend returned an invalid response.") from error
 
         if response.is_error or not isinstance(result, dict) or result.get("success") is not True:
-            message = result.get("error", {}).get("message") if isinstance(result, dict) else None
+            error_body = result.get("error") if isinstance(result, dict) else None
+            message = error_body.get("message") if isinstance(error_body, dict) else None
             raise BackendApiError(
                 message if isinstance(message, str) else "Finance Tracker request could not be completed."
             )

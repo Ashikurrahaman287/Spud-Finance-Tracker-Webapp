@@ -23,7 +23,7 @@ The entry point initializes aiogram `Bot` and `Dispatcher`, registers the health
 
 ## Backend Authentication Dependency
 
-The backend API client has a timeout and internal-secret header interface. It is not a final HMAC implementation. Task08 established the approved bot authentication design as timestamp/nonce/signature plus replay protection, but the Next.js internal route enforcement and signed canonical request implementation are not complete. The bot has no Supabase credentials and makes no database connection.
+The backend API client signs method, path, timestamp, nonce, and body digest with HMAC-SHA256. Next.js verifies signatures, enforces a five-minute timestamp window, and consumes each nonce through a service-only database function. The bot has no Supabase credentials and makes no database connection.
 
 ## Docker and Operations
 
@@ -31,7 +31,7 @@ The Dockerfile is based on Python 3.14 slim, installs frozen dependencies throug
 
 ## Safety
 
-`/start` does not create or link accounts. `/settings` and `/link` are informational placeholders. `/help` exposes no financial or identity data and warns that account linking and financial commands are unavailable. Secrets are not hardcoded or logged. Financial commands and account provisioning remain unimplemented.
+`/start` does not create accounts. `/link <code>` consumes a short-lived, one-use code generated from the signed-in website Settings page. `/Debt` (expense shortcut) and `/Income` post through service-only database RPCs; `/Today`, `/L7`, and `/L30` show linked-user summaries. These require migration `20261201001000` and matching Vercel server-only secrets. Debt/loan balances, bot transfers, and account creation remain unsupported. Bot commands are restricted to private chats for linking and finance operations.
 
 ## Verification
 
