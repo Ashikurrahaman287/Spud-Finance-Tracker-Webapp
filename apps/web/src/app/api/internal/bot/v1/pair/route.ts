@@ -28,9 +28,14 @@ export async function POST(request: Request) {
     !Number.isSafeInteger(telegram_user_id) ||
     telegram_user_id < 1 ||
     (telegram_username !== undefined &&
+      telegram_username !== null &&
       typeof telegram_username !== 'string') ||
-    (first_name !== undefined && typeof first_name !== 'string') ||
-    (last_name !== undefined && typeof last_name !== 'string')
+    (first_name !== undefined &&
+      first_name !== null &&
+      typeof first_name !== 'string') ||
+    (last_name !== undefined &&
+      last_name !== null &&
+      typeof last_name !== 'string')
   ) {
     return apiError(
       request,
