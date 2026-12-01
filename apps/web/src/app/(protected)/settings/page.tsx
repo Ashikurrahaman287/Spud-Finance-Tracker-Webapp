@@ -8,10 +8,11 @@ export default async function SettingsPage() {
   if (claimsError || !claimsData?.claims?.sub) redirect("/login");
 
   const userId = claimsData.claims.sub;
-  const [profileResult, settingsResult, workspaceResult] = await Promise.all([
+  const [profileResult, settingsResult, workspaceResult, telegramResult] = await Promise.all([
     supabase.from("profiles").select("full_name,status").eq("id", userId).maybeSingle(),
     supabase.from("user_settings").select("preferred_currency,timezone,language").eq("user_id", userId).maybeSingle(),
     supabase.from("workspace_members").select("workspace_id,workspaces(name,reporting_currency,timezone)").eq("user_id", userId).eq("status", "active").maybeSingle(),
+    supabase.from("telegram_accounts").select("telegram_user_id,telegram_username,first_name,last_name,linked_at").eq("user_id", userId).eq("status", "active").order("linked_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   return (
@@ -21,6 +22,7 @@ export default async function SettingsPage() {
       initialTimezone={settingsResult.data?.timezone ?? "Asia/Dhaka"}
       initialLanguage={settingsResult.data?.language ?? "en"}
       workspaceName={(workspaceResult.data?.workspaces as { name?: string } | null)?.name ?? "My Finance"}
+      telegramAccount={telegramResult.data ?? null}
     />
   );
 }

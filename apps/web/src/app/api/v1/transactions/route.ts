@@ -84,6 +84,20 @@ export async function POST(request: Request) {
     p_splits: splits,
     p_payment_method_id: null,
   });
-  if (error) return apiError(request, "CONFLICT", "Transaction could not be posted", 409);
+  if (error) {
+    if (error.message.includes("Transaction date precedes account opening date")) {
+      return apiError(request, "VALIDATION_ERROR", "Choose a transaction date on or after this account's opening date", 400);
+    }
+    if (error.message.includes("Active account with matching workspace and currency is required")) {
+      return apiError(request, "VALIDATION_ERROR", "Choose an active account in your workspace with the matching currency", 400);
+    }
+    if (error.message.includes("Split categories must be active")) {
+      return apiError(request, "VALIDATION_ERROR", "Choose an active category for this transaction type, or select no category", 400);
+    }
+    if (error.message.includes("Workspace editor permission required")) {
+      return apiError(request, "FORBIDDEN", "You need editor access to this workspace to add transactions", 403);
+    }
+    return apiError(request, "CONFLICT", "Transaction could not be posted. Check that the selected account is active and try again", 409);
+  }
   return success(request, { id: data }, 201);
 }

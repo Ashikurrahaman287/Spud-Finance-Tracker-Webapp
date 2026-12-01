@@ -44,9 +44,8 @@ export default async function AccountsPage() {
   const currency = settingsResult.data?.preferred_currency ?? "BDT";
   const { data: rows, error: accountsError } = await supabase
     .from("financial_accounts")
-    .select("id,name,account_type,currency_code")
+    .select("id,name,account_type,currency_code,is_active")
     .eq("workspace_id", membershipResult.data.workspace_id)
-    .eq("is_active", true)
     .order("created_at", { ascending: true });
 
   if (accountsError) {

@@ -55,3 +55,29 @@ export async function POST(request: Request) {
   if (error) return apiError(request, "CONFLICT", "Account could not be created", 409);
   return success(request, { id: data }, 201);
 }
+
+export async function PATCH(request: Request) {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return apiError(request, "UNAUTHENTICATED", "Authentication is required", 401);
+
+  let body: unknown;
+  try { body = await request.json(); } catch { return apiError(request, "VALIDATION_ERROR", "The submitted information is invalid", 400); }
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    typeof (body as { account_id?: unknown }).account_id !== "string" ||
+    typeof (body as { is_active?: unknown }).is_active !== "boolean"
+  ) {
+    return apiError(request, "VALIDATION_ERROR", "An account and active status are required", 400);
+  }
+
+  const { account_id, is_active } = body as { account_id: string; is_active: boolean };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("set_financial_account_active", {
+    p_account_id: account_id,
+    p_is_active: is_active,
+  });
+  if (error) return apiError(request, "CONFLICT", "Account status could not be updated", 409);
+  return success(request, { id: account_id, is_active });
+}

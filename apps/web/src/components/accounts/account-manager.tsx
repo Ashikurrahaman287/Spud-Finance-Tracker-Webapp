@@ -10,6 +10,7 @@ type Account = {
   account_type: string;
   currency_code: string;
   balance_minor: number;
+  is_active: boolean;
 };
 
 type Props = {
@@ -24,6 +25,10 @@ export function AccountManager({ workspaceId, currency, accounts }: Props) {
   const [accountType, setAccountType] = useState("cash");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [updatingAccount, setUpdatingAccount] = useState<string | null>(null);
+  const telegramAccounts = accounts.filter(
+    (account) => account.is_active && account.currency_code === currency,
+  );
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,8 +69,42 @@ export function AccountManager({ workspaceId, currency, accounts }: Props) {
     }
   }
 
+  async function setAccountActive(account: Account, isActive: boolean) {
+    setUpdatingAccount(account.id);
+    setError("");
+    try {
+      const response = await fetch("/api/v1/accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account_id: account.id, is_active: isActive }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) {
+        setError(
+          typeof result.error?.message === "string"
+            ? result.error.message
+            : "Account status could not be updated.",
+        );
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Account status could not be updated. Check your connection and try again.");
+    } finally {
+      setUpdatingAccount(null);
+    }
+  }
+
   return (
     <div className="account-manager">
+      {telegramAccounts.length !== 1 && (
+        <p className="auth-message auth-message--error" role="status">
+          Telegram transactions need exactly one active account in your preferred currency ({currency}).
+          {telegramAccounts.length === 0
+            ? " Create one below."
+            : ` You currently have ${telegramAccounts.length}; archive extras below.`}
+        </p>
+      )}
       {accounts.length === 0 ? (
         <p className="account-manager-intro">
           Add an active account in {currency} to start tracking balances and allow your linked Telegram bot to record transactions.
@@ -77,11 +116,23 @@ export function AccountManager({ workspaceId, currency, accounts }: Props) {
               <span className="finance-record-icon" aria-hidden="true">◈</span>
               <span className="finance-record-copy">
                 <strong>{account.name}</strong>
-                <small>{account.account_type.replaceAll("_", " ")} · {account.currency_code}</small>
+                <small>{account.account_type.replaceAll("_", " ")} · {account.currency_code}{account.is_active ? "" : " · archived"}</small>
               </span>
               <strong className="finance-record-amount">
                 {formatMinorAmount(account.balance_minor, account.currency_code)}
               </strong>
+              <button
+                className="account-status-button"
+                disabled={updatingAccount === account.id}
+                onClick={() => setAccountActive(account, !account.is_active)}
+                type="button"
+              >
+                {updatingAccount === account.id
+                  ? "Saving..."
+                  : account.is_active
+                    ? "Archive"
+                    : "Restore"}
+              </button>
             </li>
           ))}
         </ul>

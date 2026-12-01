@@ -36,6 +36,13 @@ function minorUnits(currency: string): number {
   return 2;
 }
 
+function localDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function parseAmountMinor(value: string, digits: number): number | null {
   const match = /^(\d{1,13})(?:\.(\d+))?$/.exec(value.trim());
   if (!match) return null;
@@ -58,7 +65,7 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
   const [categoryId, setCategoryId] = useState("");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localDate(new Date()));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -85,6 +92,9 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
     setError("");
     setMessage("");
     try {
+      const selectedDate = date === localDate(new Date())
+        ? new Date()
+        : new Date(`${date}T12:00:00`);
       const response = await fetch("/api/v1/transactions", {
         method: "POST",
         headers: {
@@ -97,7 +107,7 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
           transaction_type: transactionType,
           amount_minor: amountMinor,
           currency_code: selectedAccount.currency_code,
-          transaction_date: `${date}T12:00:00.000Z`,
+          transaction_date: selectedDate.toISOString(),
           description: description.trim(),
           ...(categoryId ? { category_id: categoryId } : {}),
         }),

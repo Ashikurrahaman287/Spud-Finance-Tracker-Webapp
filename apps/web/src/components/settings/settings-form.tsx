@@ -1,7 +1,16 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+
+type TelegramAccount = {
+  telegram_user_id: number;
+  telegram_username: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  linked_at: string;
+};
 
 const currencies = [
   'BDT',
@@ -31,6 +40,7 @@ type Props = {
   initialTimezone: string;
   initialLanguage: string;
   workspaceName: string;
+  telegramAccount: TelegramAccount | null;
 };
 
 export function SettingsForm(props: Props) {
@@ -43,6 +53,59 @@ export function SettingsForm(props: Props) {
   const [pairingPending, setPairingPending] = useState(false);
   const [pairingCode, setPairingCode] = useState('');
   const [pairingMessage, setPairingMessage] = useState('');
+  const [telegramAccount, setTelegramAccount] = useState(props.telegramAccount);
+  const [telegramStatusError, setTelegramStatusError] = useState('');
+
+  useEffect(() => {
+    if (telegramAccount) return;
+
+    let active = true;
+    const interval = window.setInterval(async () => {
+      try {
+        const response = await fetch('/api/v1/telegram/status', { cache: 'no-store' });
+        const result: unknown = await response.json();
+        if (!active) return;
+        if (
+          !response.ok ||
+          !result ||
+          typeof result !== 'object' ||
+          !('success' in result) ||
+          result.success !== true ||
+          !('data' in result) ||
+          !result.data
+        ) {
+          setTelegramStatusError('Telegram link status could not be refreshed. This page will retry.');
+          return;
+        }
+        if (
+          typeof result.data !== 'object' ||
+          !('linked' in result.data) ||
+          typeof result.data.linked !== 'boolean' ||
+          !('account' in result.data)
+        ) {
+          setTelegramStatusError('Telegram link status could not be refreshed. This page will retry.');
+          return;
+        }
+        if (!result.data.linked || !result.data.account) {
+          setTelegramStatusError('');
+          return;
+        }
+        if (typeof result.data.account !== 'object') {
+          setTelegramStatusError('Telegram link status could not be refreshed. This page will retry.');
+          return;
+        }
+        setTelegramStatusError('');
+        setTelegramAccount(result.data.account as TelegramAccount);
+      } catch {
+        if (active) setTelegramStatusError('Telegram link status could not be refreshed. This page will retry.');
+      }
+    }, 5000);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [telegramAccount]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,10 +228,34 @@ export function SettingsForm(props: Props) {
       </form>
       <div className="auth-form">
         <h2>Connect Telegram</h2>
+        {telegramAccount ? (
+          <p className="auth-message auth-message--notice" role="status">
+            Telegram is connected
+            {telegramAccount.telegram_username
+              ? ` as @${telegramAccount.telegram_username}`
+              : ` (Telegram ID ${telegramAccount.telegram_user_id})`}
+            {telegramAccount.first_name
+              ? ` · ${[telegramAccount.first_name, telegramAccount.last_name].filter(Boolean).join(' ')}`
+              : ''}
+            . Linked {new Date(telegramAccount.linked_at).toLocaleString()}.
+          </p>
+        ) : (
+          <p className="auth-message" role="status">
+            No Telegram account is linked yet. This page checks for a new link automatically.
+          </p>
+        )}
+        {telegramStatusError && (
+          <p className="auth-message auth-message--error" role="alert">
+            {telegramStatusError}
+          </p>
+        )}
         <p>
           Generate a one-time code, then send <code>/link YOUR_CODE</code> to
           the Finance Tracker bot in a private chat. The code expires in 10
           minutes.
+        </p>
+        <p>
+          Telegram transactions use your preferred currency and require exactly one active account in that currency. Manage accounts on the <Link href="/accounts">Accounts page</Link>.
         </p>
         {pairingMessage && (
           <p className="auth-message" role="status">

@@ -57,12 +57,37 @@ export async function POST(request: Request) {
     p_description: resolvedDescription,
     p_idempotency_key: `tg:${telegram_user_id}:${update_id}`,
   });
-  if (error)
+  if (error) {
+    if (error.message.includes('A single active workspace is required')) {
+      return apiError(
+        request,
+        'CONFLICT',
+        'Your Telegram account is linked, but your web account must have exactly one active workspace before recording transactions.',
+        409,
+      );
+    }
+    if (error.message.includes('Set a preferred currency')) {
+      return apiError(
+        request,
+        'CONFLICT',
+        'Choose a preferred currency in website Settings before recording Telegram transactions.',
+        409,
+      );
+    }
+    if (error.message.includes('Exactly one active account in the preferred currency is required')) {
+      return apiError(
+        request,
+        'CONFLICT',
+        'Add exactly one active account in your preferred currency on the website Accounts page. The bot needs one matching account to choose where to record the transaction.',
+        409,
+      );
+    }
     return apiError(
       request,
       'CONFLICT',
-      'Transaction could not be posted. Link your account and ensure you have exactly one active workspace and account.',
+      'Transaction could not be posted. Check your workspace, preferred currency, and active account setup in the web app.',
       409,
     );
+  }
   return success(request, data, 201);
 }

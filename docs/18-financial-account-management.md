@@ -14,11 +14,13 @@ The authoritative balance remains:
 
 ## API and UI
 
-The `/accounts` route provides an empty-state account list. `GET /api/v1/accounts` returns active accounts by default and optional archived records; `POST /api/v1/accounts` creates an account through the controlled RPC. Account pages and APIs never accept an owner identity as authorization.
+The `/accounts` route lists active and archived accounts with balances and provides account creation. `GET /api/v1/accounts` returns active accounts by default and optional archived records; `POST /api/v1/accounts` creates an account through the controlled RPC. `PATCH /api/v1/accounts` archives or restores an account through the controlled RPC. Account pages and APIs never accept an owner identity as authorization.
 
 ## Editing and Archiving
 
 Ordinary account edits are limited to name, is_active, and description by existing RLS grants. Opening balance and currency are not ordinary update columns. `set_financial_account_active` is an owner/editor-controlled RPC for archive and restore. Archived accounts remain in ledger history and are hidden from active account lists.
+
+Telegram income and expense commands use the user's preferred currency. Until the bot supports choosing an account, exactly one active account in that currency is required. The Accounts page reports the current count and allows extra accounts to be archived without deleting ledger history.
 
 ## Security and Precision
 
