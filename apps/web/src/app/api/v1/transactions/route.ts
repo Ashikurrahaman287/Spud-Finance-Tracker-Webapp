@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return apiError(request, "VALIDATION_ERROR", "The submitted information is invalid", 400);
 
   const v = body as { workspace_id?: unknown; account_id?: unknown; transaction_type?: unknown; amount_minor?: unknown; currency_code?: unknown; transaction_date?: unknown; description?: unknown; category_id?: unknown };
-  if (typeof v.workspace_id !== "string" || typeof v.account_id !== "string" || typeof v.category_id !== "string" || (v.transaction_type !== "income" && v.transaction_type !== "expense") || typeof v.amount_minor !== "number" || !Number.isSafeInteger(v.amount_minor) || v.amount_minor < 1 || typeof v.currency_code !== "string" || !/^[A-Z]{3}$/.test(v.currency_code) || typeof v.transaction_date !== "string") {
+  if (typeof v.workspace_id !== "string" || typeof v.account_id !== "string" || (v.category_id !== undefined && typeof v.category_id !== "string") || (v.transaction_type !== "income" && v.transaction_type !== "expense") || typeof v.amount_minor !== "number" || !Number.isSafeInteger(v.amount_minor) || v.amount_minor < 1 || typeof v.currency_code !== "string" || !/^[A-Z]{3}$/.test(v.currency_code) || typeof v.transaction_date !== "string" || (v.description !== undefined && (typeof v.description !== "string" || v.description.length > 500))) {
     return apiError(request, "VALIDATION_ERROR", "Invalid transaction values", 400);
   }
   const idempotencyKey = request.headers.get("idempotency-key")?.trim();
@@ -68,7 +68,9 @@ export async function POST(request: Request) {
   if (Number.isNaN(date.getTime())) return apiError(request, "VALIDATION_ERROR", "Invalid transaction date", 400);
 
   const supabase = await createSupabaseServerClient();
-  const splits = [{ category_id: v.category_id, amount_minor: v.amount_minor, description: typeof v.description === "string" ? v.description : "", split_order: 1 }];
+  const splits = typeof v.category_id === "string"
+    ? [{ category_id: v.category_id, amount_minor: v.amount_minor, description: typeof v.description === "string" ? v.description : "", split_order: 1 }]
+    : [];
   const { data, error } = await supabase.rpc("post_income_expense", {
     p_workspace_id: v.workspace_id,
     p_account_id: v.account_id,

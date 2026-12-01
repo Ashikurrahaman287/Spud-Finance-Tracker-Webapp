@@ -541,6 +541,17 @@ h1 {
 .account-create-form { display: grid; max-width: 520px; gap: 15px; padding: 20px; border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; }
 .account-create-form h2 { margin: 0 0 3px; font-size: 16px; }
 .account-create-form select { min-height: 44px; padding: 10px 12px; border: 1px solid #b9c3b9; border-radius: 2px; background: #fff; color: #182230; font: inherit; }
+.transaction-create-form { display: grid; gap: 16px; margin-top: 20px; padding: 20px; border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; }
+.transaction-form-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.transaction-form-heading h2 { margin: 0; font-size: 16px; }
+.transaction-form-heading p, .transaction-form-note { margin: 5px 0 0; color: #667085; font-size: 12px; line-height: 1.6; }
+.transaction-form-note a { color: #435b3b; font-weight: 700; }
+.transaction-type-toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 6px; background: #f0f2ed; }
+.transaction-type-toggle button { min-height: 36px; padding: 7px 14px; border: 0; border-radius: 4px; background: transparent; color: #475467; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.transaction-type-toggle button.is-selected { background: #fff; color: #344b2e; box-shadow: 0 1px 3px #1018281a; }
+.transaction-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.transaction-form-grid select { min-height: 44px; padding: 10px 12px; border: 1px solid #b9c3b9; border-radius: 2px; background: #fff; color: #182230; font: inherit; }
+.transaction-submit { width: fit-content; min-width: 150px; }
 .finance-table-wrap { width: 100%; margin-top: 22px; overflow-x: auto; border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; }
 .finance-table { width: 100%; border-collapse: collapse; text-align: left; }
 .finance-table th, .finance-table td { padding: 13px 15px; border-bottom: 1px solid #edf0e9; font-size: 12px; white-space: nowrap; }
@@ -561,6 +572,7 @@ h1 {
   .app-header-actions .app-avatar { display: none; }
   .dashboard-grid { grid-template-columns: 1fr; }
   .page-heading-row { align-items: flex-start; flex-direction: column; }
+ .transaction-form-grid { grid-template-columns: 1fr; }
 }
 
 .marketing-home {

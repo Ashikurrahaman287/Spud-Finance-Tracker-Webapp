@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/ui/primitives";
+import { TransactionManager } from "@/components/transactions/transaction-manager";
 import { formatMinorAmount } from "@/lib/finance/format-money";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -37,22 +38,39 @@ export default async function TransactionsPage() {
     );
   }
 
-  const { data: transactions, error } = await supabase
+  const [transactionsResult, accountsResult, categoriesResult] = await Promise.all([
+    supabase
     .from("transactions")
     .select("id,transaction_type,amount_minor,currency_code,transaction_date,description,status,source")
     .eq("workspace_id", membership.workspace_id)
     .neq("status", "voided")
     .order("transaction_date", { ascending: false })
-    .limit(100);
+    .limit(100),
+    supabase
+      .from("financial_accounts")
+      .select("id,name,currency_code")
+      .eq("workspace_id", membership.workspace_id)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("categories")
+      .select("id,name,category_type")
+      .eq("workspace_id", membership.workspace_id)
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
+  ]);
 
-  if (error) {
+  if (transactionsResult.error || accountsResult.error || categoriesResult.error) {
     return (
       <section className="page-section">
         <h1>Transactions</h1>
-        <EmptyState title="Transactions unavailable" description="We could not load your financial records. Refresh the page or try again later." />
+        <EmptyState title="Transactions unavailable" description="We could not load the data needed for your financial records. Refresh the page or try again later." />
       </section>
     );
   }
+  const transactions = transactionsResult.data ?? [];
+  const accounts = accountsResult.data ?? [];
+  const categories = categoriesResult.data ?? [];
 
   return (
     <section className="page-section">
@@ -63,6 +81,12 @@ export default async function TransactionsPage() {
         </div>
         <span className="ui-badge ui-badge--neutral">{transactions.length} recent records</span>
       </div>
+
+      <TransactionManager
+        accounts={accounts}
+        categories={categories}
+        workspaceId={membership.workspace_id}
+      />
 
       {transactions.length === 0 ? (
         <EmptyState title="No transactions yet" description="Income and expenses recorded on the website or by your linked Telegram bot will appear here." />
