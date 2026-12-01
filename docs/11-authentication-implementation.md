@@ -45,6 +45,19 @@ Copy `apps/web/.env.example` to ignored `apps/web/.env.local` after creating the
 
 The local `supabase/config.toml` enables email sign-ups and confirmation, configures a 12-character mixed-complexity password policy, a six-digit OTP, and a 60-second resend interval, and allows `http://localhost:3000/auth/callback`. The hosted project needs equivalent Auth provider, confirmation, OTP email template, password, SMTP, and redirect settings configured manually in its Dashboard. The project is not currently linked. Configure a production-grade SMTP sender before public release; no vendor or paid service has been selected.
 
+### Fixing a signup email that contains a sign-in link
+
+The registration page calls `signUp()` and then verifies the emailed code with `verifyOtp({ type: "signup" })`. Production Supabase does not read the repository's local HTML template automatically. In the intended Supabase project's Dashboard, open **Authentication → Email Templates → Confirm signup** and replace the body with an OTP-only message, for example:
+
+```html
+<h2>Confirm your email</h2>
+<p>Enter this one-time code in Spud Finance Tracker:</p>
+<p style="font-size: 28px; font-weight: bold; letter-spacing: 8px;">{{ .Token }}</p>
+<p>If you did not request an account, you can ignore this email.</p>
+```
+
+Remove `{{ .ConfirmationURL }}`, `{{ .TokenHash }}`, and any sign-in/confirmation link button from this **Confirm signup** template. Save the template, then submit a fresh sign-up or resend its confirmation code. No Vercel redeploy is needed for an email-template-only change. The confirmation link template is separate from the **Magic Link** template; changing Magic Link alone does not fix signup confirmation emails.
+
 ## Security Notes
 
 - Login, sign-up, reset, and callback display generic messages and do not disclose account existence or identity details.
