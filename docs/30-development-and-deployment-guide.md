@@ -2,6 +2,8 @@
 
 This guide covers a clean Windows development setup, local Supabase, Vercel frontend deployment, and running the Telegram bot in Docker on an always-on laptop.
 
+For the numbered go/no-go release process starting from Supabase login, follow the [production launch checklist](./31-production-launch-checklist.md).
+
 > **Launch status: NOT READY for production financial use.** The web app passes local lint, type-check, and production-build checks, but no hosted Supabase project has been configured or verified. The bot's signed internal API, account linking, and financial commands are not implemented. Do not use real customer financial data or a production Telegram bot token until those features and the production launch gates are complete. A Vercel deployment can host the frontend, but it does not complete or validate the product backend.
 
 ## 1. What runs where

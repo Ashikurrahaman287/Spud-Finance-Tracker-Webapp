@@ -39,6 +39,7 @@ pnpm exec supabase config validate
 ## Documentation
 
 - [Development, Vercel deployment, Supabase setup, and Docker bot guide](docs/30-development-and-deployment-guide.md)
+- [Ordered production launch checklist](docs/31-production-launch-checklist.md)
 - [Repository structure](docs/07-repository-structure.md)
 - [Supabase infrastructure and safe migration workflow](docs/09-supabase-infrastructure.md)
 - [Authentication implementation and current limitations](docs/11-authentication-implementation.md)
