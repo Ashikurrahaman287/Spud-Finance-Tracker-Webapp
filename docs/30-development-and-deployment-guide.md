@@ -1,0 +1,379 @@
+# Development and Deployment Guide
+
+This guide covers a clean Windows development setup, local Supabase, Vercel frontend deployment, and running the Telegram bot in Docker on an always-on laptop.
+
+> **Launch status: NOT READY for production financial use.** The web app passes local lint, type-check, and production-build checks, but no hosted Supabase project has been configured or verified. The bot's signed internal API, account linking, and financial commands are not implemented. Do not use real customer financial data or a production Telegram bot token until those features and the production launch gates are complete. A Vercel deployment can host the frontend, but it does not complete or validate the product backend.
+
+## 1. What runs where
+
+```text
+Browser ──HTTPS──> Next.js app on Vercel ──> Supabase Auth / PostgreSQL
+                                             (separate hosted project)
+
+Telegram <──long polling── Docker bot on your laptop ──HTTPS──> Vercel API
+```
+
+- Vercel hosts the Next.js frontend and its Route Handlers.
+- Supabase is a separately provisioned service. Development and production must use separate projects and credentials.
+- Docker Compose runs only the bot. It does not host Next.js, PostgreSQL, or Supabase.
+- The bot currently responds with setup/help text. `/link` is not a working account-link flow, and financial bot operations are not implemented.
+- `GET /api/v1/health` currently reports web-process status only. It does not verify Supabase connectivity or prove the bot's internal API authentication works.
+
+## 2. Prerequisites
+
+Install:
+
+- Git for Windows.
+- Node.js 24.x (the root package requires Node.js 20.9 or newer).
+- Corepack and pnpm 12.25.1 (pinned by the workspace).
+- Docker Desktop with the WSL 2 backend for local Supabase and/or the bot.
+- Optional for direct bot development: Python 3.12+ and `uv`.
+- A Supabase account/project only when you are ready to test hosted authentication.
+- A Vercel account/project only when you are ready to deploy a frontend.
+
+Check versions in PowerShell:
+
+```powershell
+node --version
+corepack --version
+corepack pnpm --version
+git --version
+docker --version
+docker compose version
+```
+
+Use the repository's `pnpm-lock.yaml`; do not replace it with an npm or Yarn lockfile.
+
+## 3. Get the code and install dependencies
+
+```powershell
+git clone <repository-url>
+Set-Location <repository-folder>
+corepack enable
+pnpm install --frozen-lockfile
+```
+
+If `corepack pnpm --version` is not `12.25.1`, use the pinned version before installing:
+
+```powershell
+corepack prepare pnpm@12.25.1 --activate
+pnpm install --frozen-lockfile
+```
+
+## 4. Configure and run the web app locally
+
+Create the ignored local environment file:
+
+```powershell
+Copy-Item apps/web/.env.example apps/web/.env.local
+```
+
+Set these two values in `apps/web/.env.local` using a **development** Supabase project:
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://<development-project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<development-project-key>
+```
+
+The URL and publishable key are browser-visible by design. Database row-level security (RLS) and verified user sessions must protect data. Do not put a Supabase secret/service-role key in this file or any `NEXT_PUBLIC_` variable. The current web implementation does not need `SUPABASE_SECRET_KEY`.
+
+Start the app:
+
+```powershell
+pnpm dev
+```
+
+Open `http://localhost:3000`. Stop the foreground process with `Ctrl+C`.
+
+### Supabase Auth setup for local development
+
+1. Create a Supabase **development** project, or use the optional local Supabase workflow below.
+2. In Supabase Authentication settings, set the local Site URL to `http://localhost:3000`.
+3. Add `http://localhost:3000/auth/callback` to the allowed redirect URLs. Keep the production domain out of the development project unless it is intentionally being tested there.
+4. Configure email confirmation and password recovery as required by the app. For local Supabase, confirmation emails are captured by the local mail viewer rather than delivered.
+5. Apply reviewed migrations only after confirming the target project and migration history. Hosted authentication and the complete user lifecycle have not yet been verified in this repository.
+
+There is no website self-service registration route; do not promise web-based account creation. The planned Telegram provisioning and account-linking workflow is not complete.
+
+### Optional local Supabase stack
+
+Docker Desktop must be running. From the repository root:
+
+```powershell
+pnpm exec supabase --version
+pnpm exec supabase config validate
+pnpm exec supabase start
+pnpm exec supabase status
+```
+
+Use the local API URL and publishable/anon key printed by `supabase status` in `apps/web/.env.local`; never copy a local secret key into browser-visible variables. Local Auth email messages can be inspected with the local mail viewer URL printed by the CLI.
+
+To re-create a **disposable local database** from migrations:
+
+```powershell
+pnpm exec supabase db reset
+```
+
+This deletes local database data. Never use `db reset` against a hosted or production project. Shut down the local stack when finished:
+
+```powershell
+pnpm exec supabase stop
+```
+
+## 5. Daily development and validation
+
+Run from the repository root:
+
+```powershell
+pnpm lint
+pnpm typecheck
+pnpm build
+```
+
+Current local result: all three commands pass. The production build generates the Next.js static pages and server-rendered API/page routes.
+
+Other useful commands:
+
+```powershell
+pnpm exec supabase migration list --local
+pnpm exec supabase test db
+git status --short
+```
+
+Use `pnpm exec supabase test db` only where the local Supabase test dependencies are available. Never infer hosted-project health from a local migration test.
+
+## 6. Deploy the frontend to Vercel
+
+### Before importing the project
+
+- Push the reviewed code and `pnpm-lock.yaml` to the intended GitHub repository.
+- Run `pnpm lint`, `pnpm typecheck`, and `pnpm build` locally.
+- Decide whether the app is personal/non-commercial or commercial. Vercel Hobby is restricted to personal, non-commercial use; choose an eligible commercial plan for a commercial service.
+- Create or identify the correct Supabase project for the Vercel environment. Do not use development credentials for production.
+- Do not deploy the site as an announcement that Telegram financial operations are ready. They are not implemented.
+
+### Create the Vercel project
+
+1. In Vercel, choose **Add New → Project** and import the correct GitHub repository.
+2. Set **Root Directory** to `apps/web`.
+3. Enable **Include source files outside of the Root Directory in the Build Step**. The web app imports the workspace package in `packages/contracts`.
+4. Select the Next.js framework preset. Let Vercel detect the output directory; do not set a static export directory.
+5. Use Node.js `24.x` in the project settings.
+6. Use the pnpm workspace lockfile at the repository root. If you need to override the install command, use `pnpm install --frozen-lockfile`. The app's package build script is `pnpm build`; do not use `next export`.
+7. Deploy first to a **Preview** environment and inspect the deployment output before assigning a production domain.
+
+Vercel's dashboard labels can change. If the monorepo build cannot resolve `@finance-tracker/contracts`, verify the root directory, root `pnpm-lock.yaml`, and the option to include files outside the root before changing package configuration.
+
+### Environment variables in Vercel
+
+For each intended Preview or Production environment, set only the actual values required by the web app:
+
+| Name                                   | Value / handling                                                                              |
+| -------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | URL of the Supabase project assigned to that Vercel environment.                              |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | That same project's publishable key (`sb_publishable_...`). Public/browser-visible by design. |
+
+Add these values in Vercel **Project → Settings → Environment Variables**; never commit them. Configure Preview and Production separately to prevent an accidental cross-environment database connection. Redeploy after changing variables because they are applied at build/deployment time.
+
+Do **not** configure `SUPABASE_SECRET_KEY`, `BOT_INTERNAL_API_SECRET`, or `TELEGRAM_BOT_TOKEN` in the frontend project for the current implementation. They are not required by the web app; the bot secret does not yet have a verified internal API consumer. Avoid adding unused high-privilege keys "just in case".
+
+### Supabase settings for the deployed domain
+
+For the Supabase project used by a Vercel environment:
+
+1. Set the Supabase Auth Site URL to the intended canonical site origin, for example `https://finance.example.com`.
+2. Add the exact callback path `https://finance.example.com/auth/callback` to the Supabase redirect allow-list.
+3. Configure the Vercel Preview hostname(s) only in a non-production project or only where explicitly intended. Do not add a wildcard redirect rule without reviewing its security implications.
+4. Configure a reliable email delivery/SMTP solution before relying on verification or recovery emails for real users.
+5. Recheck that the Vercel environment variables and Supabase project refer to the same environment.
+
+The app's `/auth/callback` route exchanges the Auth code. A Vercel deployment alone does not configure Supabase redirects or email delivery.
+
+### Domain and first production deployment
+
+1. Add the approved domain under **Project → Settings → Domains**.
+2. Add only the DNS records Vercel specifies for that domain; do not replace unrelated records.
+3. Wait until Vercel reports the domain and HTTPS certificate are valid.
+4. Update the matching Supabase Site URL and callback allow-list.
+5. Confirm Production environment variables point to the intended Supabase project.
+6. Promote/deploy the reviewed commit to Production.
+7. Open the production URL over HTTPS, confirm the home page and `/api/v1/health` respond, and check Vercel function logs for runtime errors. The health endpoint verifies only web-process response, not database readiness.
+8. Test sign-in, callback, session refresh, protected-page access, sign-out, and recovery only with a dedicated test identity after the matching hosted Auth configuration is in place.
+
+### Vercel rollback
+
+For a frontend-only failure, use Vercel's deployment list to promote the last known-good deployment. Check its environment variables and commit SHA before promotion. A code rollback does not revert Supabase migrations or recover database data; treat schema changes as a separate reviewed operation.
+
+## 7. Hosted Supabase migration workflow (development first)
+
+No hosted project is currently linked. Do not proceed to production until the development workflow and release gates are complete.
+
+1. Create a dedicated Supabase **development** project. Keep its project ref, database password, and access token in a secure password manager.
+2. Review every pending file in `supabase/migrations/` in order. There are nine numbered migrations in the current repository. Check compatibility with the actual hosted PostgreSQL version and inspect the remote schema/history before applying anything.
+3. Authenticate the CLI interactively:
+
+   ```powershell
+   pnpm exec supabase login
+   pnpm exec supabase link --project-ref <development-project-ref>
+   ```
+
+4. Confirm the selected ref and history before syncing:
+
+   ```powershell
+   pnpm exec supabase projects list
+   pnpm exec supabase migration list --remote
+   ```
+
+5. Apply only reviewed, pending migrations to the confirmed development project using the CLI's supported `db push` workflow. Never use `db reset --remote`.
+6. Verify schema, function grants, RLS policies, Auth behavior, and application flows in development. Run the SQL security/integrity tests against disposable/local data first.
+7. Create a separate production Supabase project only after the readiness blockers below are closed and production launch is approved. Re-review all migrations and actual production history. Arrange appropriate backups before any production schema change; apply a forward-only migration through a controlled release, then verify it.
+
+Do not assume that a clean local reset proves a hosted database is empty or compatible. Do not make production schema edits solely through the SQL Editor, rewrite migration history, or use a database reset to fix an applied migration.
+
+## 8. Run the Telegram bot with Docker Compose on your laptop
+
+### Important capability and security limitation
+
+The current bot can poll Telegram and show setup/help messages. The `/link` and `/settings` responses are informational placeholders. It cannot create/link an account, post transactions, transfer money, or show financial summaries. The web repository does not currently implement a signed bot-only internal API route; the configured bot secret is not validated by the public health endpoint.
+
+Therefore:
+
+- Use only a **test bot token** while developing this placeholder.
+- Do not connect real users, accept credentials in Telegram, or rely on this bot for financial operations.
+- Do not assume that a Docker container being "Up" means authenticated backend integration works.
+- Complete and test signed request authentication, replay protection, account linking, authorization, idempotency, and bot financial workflows before using a production token.
+
+### Create the local bot environment file
+
+From the repository root:
+
+```powershell
+Copy-Item apps/bot/.env.example apps/bot/.env
+```
+
+Edit `apps/bot/.env` (ignored by Git). The names must match `apps/bot/src/finance_tracker_bot/config.py`:
+
+```dotenv
+TELEGRAM_BOT_TOKEN=<test-bot-token-from-BotFather>
+BACKEND_API_BASE_URL=https://<your-vercel-preview-host>
+BOT_INTERNAL_API_SECRET=<random-value-at-least-16-characters>
+BOT_ENVIRONMENT=development
+LOG_LEVEL=INFO
+REQUEST_TIMEOUT_SECONDS=10
+```
+
+`BACKEND_API_BASE_URL` is the origin only, without `/api/internal/bot/v1` or `/api/v1/health`; the current client appends `/api/v1/health`. Keep the token and secret private. The secret is required by the current bot settings but is not yet a production authentication mechanism because no matching backend verifier is implemented.
+
+### Build and start
+
+Keep Docker Desktop running. In PowerShell at the repository root:
+
+```powershell
+docker compose config
+docker compose build bot
+docker compose up -d bot
+docker compose ps
+docker compose logs --tail 100 bot
+```
+
+The Compose service does not publish a port; it uses Telegram long polling and outbound HTTPS. The image runs as a non-root user. `restart: unless-stopped` restarts it after a process/daemon restart unless you explicitly stop it.
+
+Follow logs while testing:
+
+```powershell
+docker compose logs -f bot
+```
+
+Stop or restart it:
+
+```powershell
+docker compose restart bot
+docker compose stop bot
+docker compose start bot
+```
+
+Remove the stopped container (does not delete source or `.env`):
+
+```powershell
+docker compose down
+```
+
+Never start two polling instances with the same Telegram bot token. For token rotation, stop the old container, replace the token securely in `apps/bot/.env`, then recreate the service:
+
+```powershell
+docker compose up -d --force-recreate bot
+```
+
+Do not print `.env` contents or run commands that echo secrets into logs. If a token is exposed, revoke it with BotFather and replace it.
+
+### Keep the laptop available 24/7
+
+Docker's restart policy does not keep a sleeping, powered-off, disconnected, or logged-out laptop available.
+
+- Enable Docker Desktop's **Start Docker Desktop when you sign in** option.
+- Keep the laptop on AC power and connected to a reliable network.
+- Configure Windows power settings so sleep/hibernate do not stop the workload while plugged in. If the lid is closed, confirm its close action does not sleep the machine.
+- Keep Docker Desktop and Windows updated, but schedule updates/reboots and verify the container after them.
+- Do not expose Docker's daemon or publish a bot port to the public internet.
+- Check `docker compose ps` and recent logs after Windows/Docker restarts.
+- Protect the laptop account and disk because `apps/bot/.env` contains a bot token. Use device encryption and restrict local account access.
+
+If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows signs out/reboots without Docker restarting, the bot will be offline. For dependable business-critical 24/7 service, a managed always-on host is more reliable than a personal laptop; this repository's current Task25 launch audit is **NOT READY**.
+
+## 9. Environment variable reference
+
+| Variable                               | Consumer            | Secret?               | Required now                                                       |
+| -------------------------------------- | ------------------- | --------------------- | ------------------------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Web app             | No                    | Yes for Supabase-backed web features                               |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web app             | No                    | Yes for Supabase-backed web features                               |
+| `TELEGRAM_BOT_TOKEN`                   | Bot container       | **Yes**               | Yes to poll Telegram                                               |
+| `BACKEND_API_BASE_URL`                 | Bot container       | No                    | Yes; current health request base                                   |
+| `BOT_INTERNAL_API_SECRET`              | Bot container       | **Yes**               | Required by bot config, but not verified by a current internal API |
+| `BOT_ENVIRONMENT`                      | Bot container       | No                    | Optional; defaults to `development`                                |
+| `LOG_LEVEL`                            | Bot container       | No                    | Optional; defaults to `INFO`                                       |
+| `REQUEST_TIMEOUT_SECONDS`              | Bot container       | No                    | Optional; defaults to `10`                                         |
+| `SUPABASE_SECRET_KEY`                  | No current consumer | **Privileged secret** | No; do not add unless a reviewed server operation requires it      |
+| `APP_URL`                              | No current consumer | No                    | Not required by the current code                                   |
+
+Never commit `.env`, `.env.local`, or `apps/bot/.env`. The checked-in `.env.example` files must contain placeholders only.
+
+## 10. Troubleshooting
+
+| Symptom                                         | Check                                                                                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm` not found                                | Run `corepack enable`, then `corepack prepare pnpm@12.25.1 --activate`.                                                                                             |
+| Install reports lockfile mismatch               | Use the pinned pnpm version; do not delete or regenerate `pnpm-lock.yaml` casually.                                                                                 |
+| Supabase config error / auth client throws      | Check both public variables in the correct `apps/web/.env.local` or Vercel environment, and verify they belong to the same project. Restart/redeploy after changes. |
+| Callback redirects fail                         | Check the Supabase Site URL and exact allowed `/auth/callback` URL for the environment.                                                                             |
+| Vercel cannot resolve workspace contracts       | Check Root Directory=`apps/web`, repository-root lockfile/install, and enable inclusion of source files outside the root directory.                                 |
+| Docker says `.env` missing                      | Copy `apps/bot/.env.example` to `apps/bot/.env`; never rename or commit a real secret file as an example.                                                           |
+| Bot settings validation fails                   | Compare the six variable names in `apps/bot/.env` with the table and `config.py`; the backend variable is `BACKEND_API_BASE_URL`, not `BOT_INTERNAL_API_URL`.       |
+| Bot exits/restarts                              | Inspect `docker compose logs --tail 100 bot`; validate the test token and URL. Avoid printing environment variables.                                                |
+| Bot polls but commands do not handle money      | This is expected: financial bot workflows and signed backend APIs are not implemented.                                                                              |
+| `/api/v1/health` is green but data access fails | Health checks only the Next.js process. Verify Vercel runtime logs, Supabase project/keys, Auth redirect settings, migrations, and RLS separately.                  |
+
+## 11. Production go/no-go checklist
+
+Do not treat deployment as a production launch until all applicable items are verified:
+
+- [ ] Development and production Supabase projects are separate and migrations have been reviewed/applied in the correct order.
+- [ ] Hosted authentication, email delivery, callbacks, session behavior, and recovery are tested end to end.
+- [ ] RLS and authorization tests include separate users/workspaces on the hosted-equivalent schema.
+- [ ] Financial integrity, transfers, idempotency, reversals, reporting, and pagination have focused tests.
+- [ ] Bot HMAC/signature validation, timestamp/nonce replay resistance, account linking, authorization, and financial workflows are implemented and tested.
+- [ ] Admin RBAC is implemented and tested, or the feature is explicitly out of production scope.
+- [ ] Vercel plan is appropriate for the product's commercial use; Preview and Production variables are isolated.
+- [ ] Domain, HTTPS, Auth redirects, privacy-safe logs, monitoring, backups, and tested restore procedures are in place.
+- [ ] Production smoke tests use a dedicated test identity and clearly labeled data.
+- [ ] Production deployment has explicit owner approval.
+
+Current status from the repository audit: **NOT READY**. This guide makes no deployment, creates no hosted project, does not apply hosted migrations, and does not provide production credentials.
+
+## Official references
+
+- [Vercel monorepo setup](https://vercel.com/docs/monorepos)
+- [Vercel build configuration and root directory](https://vercel.com/docs/builds/configure-a-build)
+- [Vercel Node.js runtime versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)
+- [Supabase redirect URL configuration](https://supabase.com/docs/guides/auth/redirect-urls)
+- [Supabase API key types](https://supabase.com/docs/guides/api/api-keys)
+- [Supabase production checklist](https://supabase.com/docs/guides/platform/going-into-prod)

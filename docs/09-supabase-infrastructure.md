@@ -13,7 +13,7 @@
 | Production project | Not created. Development and production must remain separate projects with separate keys and configuration. |
 | Local CLI project label | `finance-tracker` in `supabase/config.toml`. This is a local CLI label only, not a Supabase project ref. |
 | PostgreSQL version | The CLI-generated local config currently targets PostgreSQL 17. Confirm the hosted development server version before syncing or applying migrations. |
-| Local migrations | Three initial SQL migrations are present under `supabase/migrations/`; they were validated against a disposable PostgreSQL 17 container only and have not been applied to a Supabase local stack or hosted project. |
+| Local migrations | Nine ordered SQL migrations are present under `supabase/migrations/`. The repository audit reports that migrations replay and SQL integrity/RLS suites pass in a disposable local environment. No hosted project is linked and no hosted migration has been applied. |
 
 Supabase URL, project ref, region, database password, and API keys must come from the actual Dashboard after project creation. Do not infer them from this repository name or local `project_id`.
 
@@ -71,8 +71,8 @@ Supabase currently recommends the newer API key types. The legacy `anon` and `se
 | `NEXT_PUBLIC_SUPABASE_URL` | Project URL | Public endpoint, not a credential. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_...` | Public/browser-safe application key. It identifies the app, not the user. Auth and RLS still govern data access. |
 | `SUPABASE_SECRET_KEY` | `sb_secret_...` | Server-only and privileged; maps to `service_role` and bypasses RLS. Not configured or used by the current scaffold. Never prefix with `NEXT_PUBLIC_`. |
-| `BOT_INTERNAL_API_URL` | Internal API URL | Bot-to-web API endpoint; the bot does not use Supabase Data API or PostgreSQL directly. |
-| `BOT_INTERNAL_API_SECRET` | App-specific HMAC secret | Server and bot only; not a Supabase key. Keep out of the web bundle and rotate if exposed. |
+| `BACKEND_API_BASE_URL` | Web app base URL | Bot setting; the current client calls the public `/api/v1/health` endpoint. No bot-only internal route is implemented. |
+| `BOT_INTERNAL_API_SECRET` | App-specific setting | Required by bot configuration, but no current backend route validates it. It is not a working HMAC authentication boundary and must not be treated as production authorization. |
 | `TELEGRAM_BOT_TOKEN` | Telegram credential | Bot process only; no real token is required or included. |
 
 The root `.env.example`, `apps/web/.env.example`, and `apps/bot/.env.example` contain placeholders only. Copy the relevant template to an ignored local env file when needed. Never commit `.env.local`, `.env`, a project database password, a Supabase access token, a publishable key copied from a real project, or a secret key. Publishable keys are allowed in client bundles; secret keys are not.
@@ -85,7 +85,7 @@ The root `.env.example`, `apps/web/.env.example`, and `apps/bot/.env.example` co
 - Set the web app's local env file to the hosted development URL and publishable key.
 - Use Supabase Auth and Postgres only in that development project; keep production credentials entirely separate.
 - No Supabase Storage bucket is created or needed yet. Avoid storing transaction attachments or other files until a product need and retention policy are approved.
-- The bot continues to use the internal API URL and HMAC secret; it does not need a Supabase URL or database credential.
+- The bot does not need a Supabase URL or database credential. Current bot API health checking is unauthenticated by the backend; signed internal API authentication remains unimplemented.
 
 ### B. Optional local Supabase stack
 

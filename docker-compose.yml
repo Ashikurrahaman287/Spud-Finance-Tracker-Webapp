@@ -2,7 +2,11 @@ services:
   bot:
     build:
       context: ./apps/bot
+    env_file:
+      - ./apps/bot/.env
     environment:
-      APP_ENV: ${APP_ENV:-development}
-      PYTHONUNBUFFERED: "1"
-    command: ["uv", "run", "--no-sync", "python", "-m", "finance_tracker_bot"]
+      PYTHONUNBUFFERED: '1'
+    init: true
+    command: ['uv', 'run', '--no-sync', 'python', '-m', 'finance_tracker_bot']
+    restart: unless-stopped
+    stop_grace_period: 30s
