@@ -1,4 +1,5 @@
 from finance_tracker_bot.routers.health import _format_money, _parse_amount
+from finance_tracker_bot.__main__ import create_dispatcher
 
 
 def test_parse_amount_and_description() -> None:
@@ -17,3 +18,10 @@ def test_format_money_uses_currency_minor_units() -> None:
     assert _format_money(25000, "BDT") == "BDT 250.00"
     assert _format_money(250, "JPY") == "JPY 250"
     assert _format_money(1250, "KWD") == "KWD 1.250"
+
+
+def test_dispatcher_injects_backend_api_into_handlers() -> None:
+    api = object()
+    dispatcher = create_dispatcher(api)
+
+    assert dispatcher.workflow_data["api"] is api
