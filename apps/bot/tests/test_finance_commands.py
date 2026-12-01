@@ -1,5 +1,12 @@
+import asyncio
+import logging
+from unittest.mock import AsyncMock
+
+from aiogram.exceptions import TelegramNetworkError
+from aiogram.methods import SetMyCommands
+
 from finance_tracker_bot.routers.health import _format_money, _parse_amount
-from finance_tracker_bot.__main__ import create_dispatcher
+from finance_tracker_bot.__main__ import create_dispatcher, register_bot_commands
 
 
 def test_parse_amount_and_description() -> None:
@@ -25,3 +32,15 @@ def test_dispatcher_injects_backend_api_into_handlers() -> None:
     dispatcher = create_dispatcher(api)
 
     assert dispatcher.workflow_data["api"] is api
+
+
+def test_command_registration_network_error_does_not_block_polling_startup() -> None:
+    bot = AsyncMock()
+    bot.set_my_commands.side_effect = TelegramNetworkError(
+        method=SetMyCommands(commands=[]),
+        message="Telegram is unreachable",
+    )
+
+    asyncio.run(register_bot_commands(bot, logging.getLogger(__name__)))
+
+    bot.set_my_commands.assert_awaited_once()

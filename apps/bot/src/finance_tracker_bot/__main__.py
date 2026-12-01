@@ -2,7 +2,7 @@ import asyncio
 import logging
 
 from aiogram import Bot, Dispatcher
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 
 from .config import Settings
 from .routers.health import BOT_COMMANDS, router
@@ -14,6 +14,16 @@ def create_dispatcher(api: BackendApiClient) -> Dispatcher:
     dispatcher["api"] = api
     dispatcher.include_router(router)
     return dispatcher
+
+
+async def register_bot_commands(bot: Bot, logger: logging.Logger) -> None:
+    try:
+        await bot.set_my_commands(BOT_COMMANDS)
+    except TelegramNetworkError:
+        logger.warning(
+            "Could not register bot commands because Telegram is unreachable; starting polling anyway",
+            exc_info=True,
+        )
 
 
 async def run() -> None:
@@ -32,7 +42,7 @@ async def run() -> None:
     try:
         backend_ready = await api.health()
         logger.info("Bot startup complete; backend health=%s", "reachable" if backend_ready else "unreachable")
-        await bot.set_my_commands(BOT_COMMANDS)
+        await register_bot_commands(bot, logger)
         await dispatcher.start_polling(
             bot,
             allowed_updates=dispatcher.resolve_used_update_types(),
