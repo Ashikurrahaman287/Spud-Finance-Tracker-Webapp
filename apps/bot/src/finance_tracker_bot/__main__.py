@@ -26,6 +26,25 @@ async def register_bot_commands(bot: Bot, logger: logging.Logger) -> None:
         )
 
 
+async def start_polling_with_retry(dispatcher: Dispatcher, bot: Bot, logger: logging.Logger) -> None:
+    retry_delay = 5
+    while True:
+        try:
+            await dispatcher.start_polling(
+                bot,
+                allowed_updates=dispatcher.resolve_used_update_types(),
+                close_bot_session=False,
+            )
+            return
+        except TelegramNetworkError:
+            logger.exception(
+                "Telegram polling is unavailable; retrying in %s seconds",
+                retry_delay,
+            )
+            await asyncio.sleep(retry_delay)
+            retry_delay = min(retry_delay * 2, 60)
+
+
 async def run() -> None:
     settings = Settings()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -43,11 +62,7 @@ async def run() -> None:
         backend_ready = await api.health()
         logger.info("Bot startup complete; backend health=%s", "reachable" if backend_ready else "unreachable")
         await register_bot_commands(bot, logger)
-        await dispatcher.start_polling(
-            bot,
-            allowed_updates=dispatcher.resolve_used_update_types(),
-            close_bot_session=False,
-        )
+        await start_polling_with_retry(dispatcher, bot, logger)
     except TelegramAPIError:
         logger.exception("Telegram polling stopped due to a Telegram API error")
     finally:

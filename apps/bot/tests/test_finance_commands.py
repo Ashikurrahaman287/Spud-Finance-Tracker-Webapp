@@ -1,12 +1,16 @@
 import asyncio
 import logging
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from aiogram.exceptions import TelegramNetworkError
 from aiogram.methods import SetMyCommands
 
 from finance_tracker_bot.routers.health import _format_money, _parse_amount
-from finance_tracker_bot.__main__ import create_dispatcher, register_bot_commands
+from finance_tracker_bot.__main__ import (
+    create_dispatcher,
+    register_bot_commands,
+    start_polling_with_retry,
+)
 
 
 def test_parse_amount_and_description() -> None:
@@ -44,3 +48,27 @@ def test_command_registration_network_error_does_not_block_polling_startup() -> 
     asyncio.run(register_bot_commands(bot, logging.getLogger(__name__)))
 
     bot.set_my_commands.assert_awaited_once()
+
+
+def test_polling_retries_after_telegram_network_error() -> None:
+    dispatcher = AsyncMock()
+    dispatcher.resolve_used_update_types.return_value = ["message"]
+    dispatcher.start_polling.side_effect = [
+        TelegramNetworkError(
+            method=SetMyCommands(commands=[]),
+            message="Telegram is unreachable",
+        ),
+        None,
+    ]
+
+    async def run_test() -> None:
+        with patch("finance_tracker_bot.__main__.asyncio.sleep", new=AsyncMock()) as sleep:
+            await start_polling_with_retry(
+                dispatcher,
+                AsyncMock(),
+                logging.getLogger(__name__),
+            )
+        sleep.assert_awaited_once_with(5)
+
+    asyncio.run(run_test())
+    assert dispatcher.start_polling.await_count == 2
