@@ -1,0 +1,8 @@
+services:
+  bot:
+    build:
+      context: ./apps/bot
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      PYTHONUNBUFFERED: "1"
+    command: ["uv", "run", "--no-sync", "python", "-m", "finance_tracker_bot"]

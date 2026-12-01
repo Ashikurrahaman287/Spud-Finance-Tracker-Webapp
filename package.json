@@ -1,0 +1,19 @@
+{
+  "name": "finance-tracker",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @finance-tracker/web dev",
+    "lint": "pnpm --filter @finance-tracker/web lint",
+    "typecheck": "pnpm --filter @finance-tracker/web typecheck",
+    "build": "pnpm --filter @finance-tracker/web build",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "supabase": "3.4.0"
+  }
+}

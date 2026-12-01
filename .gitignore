@@ -1,0 +1,27 @@
+# Environment secrets (keep the example file tracked)
+.env*
+!.env.example
+**/.env*
+!**/.env.example
+
+# JavaScript / Next.js
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.python-version.local
+
+# Tooling and OS files
+.turbo/
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
