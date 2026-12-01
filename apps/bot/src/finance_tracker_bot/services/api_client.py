@@ -1,14 +1,23 @@
+import hashlib
+import hmac
+import json
+import time
+import uuid
+from typing import Any
+from urllib.parse import urlsplit
+
 import httpx
+
+
+class BackendApiError(Exception):
+    pass
 
 
 class BackendApiClient:
     def __init__(self, base_url: str, secret: str, timeout_seconds: float) -> None:
         self._base_url = str(base_url).rstrip("/")
-        self._secret = secret
-        self._client = httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout_seconds),
-            headers={"X-Bot-Service-Secret": secret},
-        )
+        self._secret = secret.encode("utf-8")
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(timeout_seconds))
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -19,3 +28,87 @@ class BackendApiClient:
             return response.status_code == 200
         except httpx.HTTPError:
             return False
+
+    async def pair(
+        self,
+        token: str,
+        telegram_user_id: int,
+        telegram_username: str | None,
+        first_name: str | None,
+        last_name: str | None,
+    ) -> dict[str, Any]:
+        return await self._post(
+            "/api/internal/bot/v1/pair",
+            {
+                "token": token,
+                "telegram_user_id": telegram_user_id,
+                "telegram_username": telegram_username,
+                "first_name": first_name,
+                "last_name": last_name,
+            },
+        )
+
+    async def record_transaction(
+        self,
+        telegram_user_id: int,
+        transaction_type: str,
+        amount: str,
+        description: str,
+        update_id: int,
+    ) -> dict[str, Any]:
+        return await self._post(
+            "/api/internal/bot/v1/transactions",
+            {
+                "telegram_user_id": telegram_user_id,
+                "transaction_type": transaction_type,
+                "amount": amount,
+                "description": description,
+                "update_id": update_id,
+            },
+        )
+
+    async def summary(self, telegram_user_id: int, period: str) -> dict[str, Any]:
+        return await self._post(
+            "/api/internal/bot/v1/summary",
+            {"telegram_user_id": telegram_user_id, "period": period},
+        )
+
+    async def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        timestamp = str(int(time.time()))
+        nonce = str(uuid.uuid4())
+        url = f"{self._base_url}{path}"
+        parsed_url = urlsplit(url)
+        path_and_query = parsed_url.path + (f"?{parsed_url.query}" if parsed_url.query else "")
+        body_hash = hashlib.sha256(body).hexdigest()
+        canonical = f"{timestamp}\n{nonce}\nPOST\n{path_and_query}\n{body_hash}".encode("utf-8")
+        signature = hmac.new(self._secret, canonical, hashlib.sha256).hexdigest()
+
+        try:
+            response = await self._client.post(
+                url,
+                content=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Bot-Timestamp": timestamp,
+                    "X-Bot-Nonce": nonce,
+                    "X-Bot-Signature": signature,
+                },
+            )
+        except httpx.HTTPError as error:
+            raise BackendApiError("Finance Tracker backend is unavailable.") from error
+
+        try:
+            result = response.json()
+        except ValueError as error:
+            raise BackendApiError("Finance Tracker backend returned an invalid response.") from error
+
+        if response.is_error or not isinstance(result, dict) or result.get("success") is not True:
+            message = result.get("error", {}).get("message") if isinstance(result, dict) else None
+            raise BackendApiError(
+                message if isinstance(message, str) else "Finance Tracker request could not be completed."
+            )
+        data = result.get("data")
+        if not isinstance(data, dict):
+            raise BackendApiError("Finance Tracker backend returned an invalid response.")
+        return data

@@ -5,7 +5,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.exceptions import TelegramAPIError
 
 from .config import Settings
-from .routers.health import router
+from .routers.health import BOT_COMMANDS, router
 from .services.api_client import BackendApiClient
 
 
@@ -26,6 +26,7 @@ async def run() -> None:
     try:
         backend_ready = await api.health()
         logger.info("Bot startup complete; backend health=%s", "reachable" if backend_ready else "unreachable")
+        await bot.set_my_commands(BOT_COMMANDS)
         await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types())
     except TelegramAPIError:
         logger.exception("Telegram polling stopped due to a Telegram API error")

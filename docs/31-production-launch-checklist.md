@@ -8,7 +8,7 @@ This is the ordered operator checklist for moving Finance Tracker toward product
 
 - **Public preview/demo:** You may deploy the current frontend to a Vercel Preview URL for evaluation, with clear notice that it is a demo and must not be used for real financial records. Do not invite users to enter sensitive data.
 - **Public financial service:** Do not open it to the public until every mandatory gate in this checklist is complete. Supabase login by itself is not sufficient.
-- **Telegram bot:** Keep it off for public/financial use. It currently has placeholder commands, no working linking or financial operations, and no backend route that authenticates its internal secret.
+- **Telegram bot:** Pairing, signed commands, income/expense logging, and summaries are available after applying the bot operations migration and setting server-only secrets. Debt is treated as an expense. Bot transfers, account creation, and loan/debt balances are not implemented.
 
 ## Phase A — Confirm the target and protect credentials
 
@@ -171,7 +171,7 @@ Do not grant administrative access based on editable profile metadata or client-
 
 ### 9. Keep the Telegram bot disabled for financial use
 
-Current bot limitations: setup/help placeholders only; no functional account linking or financial actions; no internal backend route validating `BOT_INTERNAL_API_SECRET`; no replay protection or end-to-end bot authorization.
+The bot has signed pairing, transaction, and summary routes, but they require migration `20261201001000`, matching server-only secrets, and end-to-end testing against the deployed project. Bot transfers, account creation, and true debt/loan balances remain unsupported.
 
 - [ ] Do not use a production token or invite real users until those features are implemented and tested.
 - [ ] If later testing the placeholder bot, use a separate test token and the Docker steps in [the development and deployment guide](./30-development-and-deployment-guide.md).
@@ -245,7 +245,7 @@ NEXT_PUBLIC_SUPABASE_URL=<production Supabase project URL>
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<production publishable key>
 ```
 
-These are public app configuration values. Do not add `SUPABASE_SECRET_KEY`, `BOT_INTERNAL_API_SECRET`, or `TELEGRAM_BOT_TOKEN` to the frontend unless a separately reviewed server-side feature requires them. Never expose a secret in a `NEXT_PUBLIC_` variable.
+The public app configuration values are the Supabase URL and publishable key. The signed Telegram API also requires `SUPABASE_SECRET_KEY` and `BOT_INTERNAL_API_SECRET` as **server-only Vercel Production variables**. The bot's secret must match the value in its private `.env`; keep the Telegram token only in the bot container. Never expose secrets in a `NEXT_PUBLIC_` variable.
 
 - [ ] Preview and Production values have been checked against their respective project refs.
 - [ ] No private credentials are in Git or browser bundles.
@@ -296,8 +296,8 @@ If any prerequisite is unresolved:
 As of this checklist:
 
 1. No hosted development/production Supabase project has been verified in this workspace.
-2. Public website registration is absent; the bot provisioning/linking workflow is incomplete.
-3. Bot signature verification/replay protection and financial bot operations are absent.
+2. Public website registration is absent; only existing provisioned accounts can generate a pairing code.
+3. Bot commands require migration `20261201001000`, matching production secrets, and end-to-end testing against the deployed project.
 4. Admin RBAC is not implemented.
 5. Hosted Auth, public onboarding, restore, monitoring, and end-to-end production checks remain unverified.
 

@@ -2,7 +2,7 @@
 
 ## Runtime
 
-The bot uses Python 3.14 in its container, aiogram 3.x, Pydantic Settings, httpx, and uv dependency management. Source uses the `finance_tracker_bot` package with `/start` and `/help` handlers.
+The bot uses Python 3.14 in its container, aiogram 3.x, Pydantic Settings, httpx, and uv dependency management. Source uses the `finance_tracker_bot` package with `/start`, `/help`, `/settings`, and `/link` handlers. The command menu is registered with Telegram at startup, and `/help` describes the commands and their current limitations.
 
 ## Configuration
 
@@ -31,7 +31,7 @@ The Dockerfile is based on Python 3.14 slim, installs frozen dependencies throug
 
 ## Safety
 
-`/start` does not create or link accounts. `/help` exposes no financial or identity data. Secrets are not hardcoded or logged. Financial commands and account provisioning remain unimplemented.
+`/start` does not create or link accounts. `/settings` and `/link` are informational placeholders. `/help` exposes no financial or identity data and warns that account linking and financial commands are unavailable. Secrets are not hardcoded or logged. Financial commands and account provisioning remain unimplemented.
 
 ## Verification
 

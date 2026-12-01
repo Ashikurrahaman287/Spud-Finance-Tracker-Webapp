@@ -77,7 +77,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://<development-project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<development-project-key>
 ```
 
-The URL and publishable key are browser-visible by design. Database row-level security (RLS) and verified user sessions must protect data. Do not put a Supabase secret/service-role key in this file or any `NEXT_PUBLIC_` variable. The current web implementation does not need `SUPABASE_SECRET_KEY`.
+The URL and publishable key are browser-visible by design. Database row-level security (RLS) and verified user sessions must protect data. Do not put a Supabase secret/service-role key in any `NEXT_PUBLIC_` variable. The signed Telegram API also needs the server-only `SUPABASE_SECRET_KEY` and `BOT_INTERNAL_API_SECRET` in the relevant Vercel environment.
 
 Start the app:
 
@@ -174,10 +174,12 @@ For each intended Preview or Production environment, set only the actual values 
 | -------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_SUPABASE_URL`             | URL of the Supabase project assigned to that Vercel environment.                              |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | That same project's publishable key (`sb_publishable_...`). Public/browser-visible by design. |
+| `SUPABASE_SECRET_KEY` | Same project's secret key. Server-only; required by the signed Telegram endpoints to call restricted pairing/financial RPCs. |
+| `BOT_INTERNAL_API_SECRET` | Shared random secret. Server-only; must match the value in the bot's private `.env`. |
 
 Add these values in Vercel **Project → Settings → Environment Variables**; never commit them. Configure Preview and Production separately to prevent an accidental cross-environment database connection. Redeploy after changing variables because they are applied at build/deployment time.
 
-Do **not** configure `SUPABASE_SECRET_KEY`, `BOT_INTERNAL_API_SECRET`, or `TELEGRAM_BOT_TOKEN` in the frontend project for the current implementation. They are not required by the web app; the bot secret does not yet have a verified internal API consumer. Avoid adding unused high-privilege keys "just in case".
+Keep both secret variables server-only in Vercel and set them only for the environment in which bot operations are enabled. Never prefix them with `NEXT_PUBLIC_`. Keep `TELEGRAM_BOT_TOKEN` in the bot container only, not Vercel.
 
 ### Supabase settings for the deployed domain
 
@@ -236,7 +238,7 @@ Do not assume that a clean local reset proves a hosted database is empty or comp
 
 ### Important capability and security limitation
 
-The current bot can poll Telegram and show setup/help messages. The `/link` and `/settings` responses are informational placeholders. It cannot create/link an account, post transactions, transfer money, or show financial summaries. The web repository does not currently implement a signed bot-only internal API route; the configured bot secret is not validated by the public health endpoint.
+After applying migration `20261201001000_telegram_bot_operations.sql` and configuring server-only Vercel secrets, the bot can link an existing signed-in web account, record income/expense commands, and show today's/7-day/30-day summaries. Bot transfers and account creation are not supported. `/Debt` is recorded as an expense (not a debt or loan balance).
 
 Therefore:
 
@@ -258,13 +260,17 @@ Edit `apps/bot/.env` (ignored by Git). The names must match `apps/bot/src/financ
 ```dotenv
 TELEGRAM_BOT_TOKEN=<test-bot-token-from-BotFather>
 BACKEND_API_BASE_URL=https://<your-vercel-preview-host>
-BOT_INTERNAL_API_SECRET=<random-value-at-least-16-characters>
+BOT_INTERNAL_API_SECRET=<same-random-secret-configured-in-vercel>
 BOT_ENVIRONMENT=development
 LOG_LEVEL=INFO
 REQUEST_TIMEOUT_SECONDS=10
 ```
 
-`BACKEND_API_BASE_URL` is the origin only, without `/api/internal/bot/v1` or `/api/v1/health`; the current client appends `/api/v1/health`. Keep the token and secret private. The secret is required by the current bot settings but is not yet a production authentication mechanism because no matching backend verifier is implemented.
+`BACKEND_API_BASE_URL` is the origin only, without a path. Keep the token and secret private. The HMAC secret must exactly match Vercel's `BOT_INTERNAL_API_SECRET`. Set Vercel's `SUPABASE_SECRET_KEY` to the secret key for the project selected by `NEXT_PUBLIC_SUPABASE_URL`; it is used only server-side.
+
+Before enabling bot writes, apply migration `20261201001000_telegram_bot_operations.sql` to the same Supabase project, set the two server-only Vercel variables above, and redeploy. In the signed-in website Settings page, generate a one-time Telegram pairing code, then send `/link <code>` to the bot in a private chat. A linked account needs one active writable workspace and exactly one active account in its preferred currency for writes.
+
+Commands: `/Debt 250 Lunch` records an expense; `/Income 5000 Salary` records income; `/Today`, `/L7`, and `/L30` show summaries. The bot doesn't implement debt/loan balances, transfer commands, or account creation. Run `uv run --project apps/bot --group dev pytest apps/bot/tests` to validate parser helpers when uv is installed.
 
 ### Build and start
 
@@ -329,12 +335,12 @@ If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows sign
 | `NEXT_PUBLIC_SUPABASE_URL`             | Web app             | No                    | Yes for Supabase-backed web features                               |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web app             | No                    | Yes for Supabase-backed web features                               |
 | `TELEGRAM_BOT_TOKEN`                   | Bot container       | **Yes**               | Yes to poll Telegram                                               |
-| `BACKEND_API_BASE_URL`                 | Bot container       | No                    | Yes; current health request base                                   |
-| `BOT_INTERNAL_API_SECRET`              | Bot container       | **Yes**               | Required by bot config, but not verified by a current internal API |
+| `BACKEND_API_BASE_URL`                 | Bot container       | No                    | Yes; Vercel origin for signed API and health checks                 |
+| `BOT_INTERNAL_API_SECRET`              | Bot + Vercel server | **Yes**               | Required; values must match                                         |
 | `BOT_ENVIRONMENT`                      | Bot container       | No                    | Optional; defaults to `development`                                |
 | `LOG_LEVEL`                            | Bot container       | No                    | Optional; defaults to `INFO`                                       |
 | `REQUEST_TIMEOUT_SECONDS`              | Bot container       | No                    | Optional; defaults to `10`                                         |
-| `SUPABASE_SECRET_KEY`                  | No current consumer | **Privileged secret** | No; do not add unless a reviewed server operation requires it      |
+| `SUPABASE_SECRET_KEY`                  | Vercel server only  | **Privileged secret** | Required for bot-only pairing/financial RPCs                        |
 | `APP_URL`                              | No current consumer | No                    | Not required by the current code                                   |
 
 Never commit `.env`, `.env.local`, or `apps/bot/.env`. The checked-in `.env.example` files must contain placeholders only.
@@ -349,9 +355,11 @@ Never commit `.env`, `.env.local`, or `apps/bot/.env`. The checked-in `.env.exam
 | Callback redirects fail                         | Check the Supabase Site URL and exact allowed `/auth/callback` URL for the environment.                                                                             |
 | Vercel cannot resolve workspace contracts       | Check Root Directory=`apps/web`, repository-root lockfile/install, and enable inclusion of source files outside the root directory.                                 |
 | Docker says `.env` missing                      | Copy `apps/bot/.env.example` to `apps/bot/.env`; never rename or commit a real secret file as an example.                                                           |
-| Bot settings validation fails                   | Compare the six variable names in `apps/bot/.env` with the table and `config.py`; the backend variable is `BACKEND_API_BASE_URL`, not `BOT_INTERNAL_API_URL`.       |
+| Bot settings validation fails                   | Compare the six variable names in `apps/bot/.env` with the table and `config.py`; the backend variable is `BACKEND_API_BASE_URL`.                                  |
+| Bot requests return not configured              | Configure `SUPABASE_SECRET_KEY` and matching `BOT_INTERNAL_API_SECRET` as Vercel server environment variables, apply the new migration, then redeploy.               |
 | Bot exits/restarts                              | Inspect `docker compose logs --tail 100 bot`; validate the test token and URL. Avoid printing environment variables.                                                |
-| Bot polls but commands do not handle money      | This is expected: financial bot workflows and signed backend APIs are not implemented.                                                                              |
+| Bot transaction is rejected                     | Pair the Telegram account, complete workspace setup, and ensure exactly one active financial account uses the preferred currency.                                   |
+| `/Debt` appears under expenses                   | Expected: `/Debt` is currently an expense shortcut and does not maintain loan/debt balances.                                                                        |
 | `/api/v1/health` is green but data access fails | Health checks only the Next.js process. Verify Vercel runtime logs, Supabase project/keys, Auth redirect settings, migrations, and RLS separately.                  |
 
 ## 11. Production go/no-go checklist

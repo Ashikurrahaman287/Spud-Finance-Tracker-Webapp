@@ -21,6 +21,9 @@ export function SettingsForm(props: Props) {
   const [language, setLanguage] = useState(props.initialLanguage);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const [pairingPending, setPairingPending] = useState(false);
+  const [pairingCode, setPairingCode] = useState("");
+  const [pairingMessage, setPairingMessage] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,6 +49,36 @@ export function SettingsForm(props: Props) {
     }
   }
 
+  async function createPairingCode() {
+    setPairingPending(true);
+    setPairingMessage("");
+    setPairingCode("");
+    try {
+      const response = await fetch("/api/v1/telegram/pairing", { method: "POST" });
+      const result: unknown = await response.json();
+      if (
+        !response.ok ||
+        !result ||
+        typeof result !== "object" ||
+        !("success" in result) ||
+        result.success !== true ||
+        !("data" in result) ||
+        !result.data ||
+        typeof result.data !== "object" ||
+        !("token" in result.data) ||
+        typeof result.data.token !== "string"
+      ) {
+        setPairingMessage("A Telegram pairing code could not be created.");
+        return;
+      }
+      setPairingCode(result.data.token);
+    } catch {
+      setPairingMessage("A Telegram pairing code could not be created.");
+    } finally {
+      setPairingPending(false);
+    }
+  }
+
   return (
     <section className="workspace-placeholder onboarding-page">
       <p className="auth-eyebrow">Private workspace</p>
@@ -59,6 +92,19 @@ export function SettingsForm(props: Props) {
         <label className="auth-field"><span>Language</span><select value={language} onChange={(event) => setLanguage(event.target.value)}><option value="en">English</option><option value="bn">Bangla</option></select></label>
         <button className="auth-submit" disabled={pending} type="submit">{pending ? "Saving..." : "Save settings"}</button>
       </form>
+      <div className="auth-form">
+        <h2>Connect Telegram</h2>
+        <p>Generate a one-time code, then send <code>/link YOUR_CODE</code> to the Finance Tracker bot in a private chat. The code expires in 10 minutes.</p>
+        {pairingMessage && <p className="auth-message" role="status">{pairingMessage}</p>}
+        {pairingCode && (
+          <p className="auth-message auth-message--notice" role="status">
+            Pairing code (shown once): <code>{pairingCode}</code>
+          </p>
+        )}
+        <button className="auth-submit" disabled={pairingPending} onClick={createPairingCode} type="button">
+          {pairingPending ? "Creating code..." : "Generate Telegram pairing code"}
+        </button>
+      </div>
     </section>
   );
 }

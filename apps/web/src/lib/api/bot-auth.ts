@@ -1,0 +1,130 @@
+import "server-only";
+
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { apiError } from "@/lib/api/response";
+
+const MAX_CLOCK_SKEW_SECONDS = 300;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+type BotApiDatabase = {
+  public: {
+    Tables: {};
+    Views: {};
+    Functions: {
+      consume_bot_request_nonce: {
+        Args: { p_nonce: string; p_timestamp: string };
+        Returns: boolean;
+      };
+      consume_telegram_pairing: {
+        Args: {
+          p_token_hash: string;
+          p_telegram_user_id: number;
+          p_telegram_username?: string | null;
+          p_first_name?: string | null;
+          p_last_name?: string | null;
+        };
+        Returns: string;
+      };
+      bot_post_income_expense: {
+        Args: {
+          p_telegram_user_id: number;
+          p_transaction_type: string;
+          p_amount: number | string;
+          p_description: string;
+          p_idempotency_key: string;
+        };
+        Returns: Json;
+      };
+      bot_get_financial_summary: {
+        Args: { p_telegram_user_id: number; p_period: string };
+        Returns: Json;
+      };
+    };
+    Enums: {};
+    CompositeTypes: {};
+  };
+};
+
+type BotSupabaseClient = SupabaseClient<BotApiDatabase, "public">;
+
+export async function authenticateBotRequest(
+  request: Request,
+): Promise<{ body: unknown; supabase: BotSupabaseClient } | Response> {
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > 16_384) {
+    return apiError(request, "VALIDATION_ERROR", "Request is too large", 413);
+  }
+
+  const timestamp = request.headers.get("x-bot-timestamp") ?? "";
+  const nonce = request.headers.get("x-bot-nonce") ?? "";
+  const signature = request.headers.get("x-bot-signature") ?? "";
+  const timestampSeconds = Number(timestamp);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  if (
+    !/^\d{10}$/.test(timestamp) ||
+    !Number.isSafeInteger(timestampSeconds) ||
+    Math.abs(nowSeconds - timestampSeconds) > MAX_CLOCK_SKEW_SECONDS ||
+    !UUID_PATTERN.test(nonce) ||
+    !/^[0-9a-f]{64}$/i.test(signature)
+  ) {
+    return apiError(request, "UNAUTHENTICATED", "Bot authentication failed", 401);
+  }
+
+  const bodyBytes = Buffer.from(await request.arrayBuffer());
+  if (bodyBytes.byteLength > 16_384) {
+    return apiError(request, "VALIDATION_ERROR", "Request is too large", 413);
+  }
+  const bodyHash = createHash("sha256").update(bodyBytes).digest("hex");
+  const url = new URL(request.url);
+  const pathAndQuery = `${url.pathname}${url.search}`;
+  const canonical = `${timestamp}\n${nonce}\n${request.method.toUpperCase()}\n${pathAndQuery}\n${bodyHash}`;
+  const sharedSecret = process.env.BOT_INTERNAL_API_SECRET;
+  if (!sharedSecret || sharedSecret.length < 32) {
+    return apiError(request, "INTERNAL_ERROR", "Bot service is not configured", 500);
+  }
+
+  const expected = createHmac("sha256", sharedSecret).update(canonical).digest();
+  const received = Buffer.from(signature, "hex");
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+    return apiError(request, "UNAUTHENTICATED", "Bot authentication failed", 401);
+  }
+
+  const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
+  if (!projectUrl || !secretKey || secretKey.startsWith("SERVER_ONLY_PLACEHOLDER")) {
+    return apiError(request, "INTERNAL_ERROR", "Bot service is not configured", 500);
+  }
+
+  const supabase = createClient<BotApiDatabase>(projectUrl, secretKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data: accepted, error } = await supabase.rpc("consume_bot_request_nonce", {
+    p_nonce: nonce,
+    p_timestamp: new Date(timestampSeconds * 1000).toISOString(),
+  });
+  if (error) return apiError(request, "INTERNAL_ERROR", "Bot request could not be verified", 500);
+  if (accepted !== true) return apiError(request, "UNAUTHENTICATED", "Bot request expired or was already used", 401);
+
+  let body: unknown;
+  try {
+    body = JSON.parse(bodyBytes.toString("utf8"));
+  } catch {
+    return apiError(request, "VALIDATION_ERROR", "The submitted information is invalid", 400);
+  }
+
+  return { body, supabase };
+}
+
+export function isBotAuthError(
+  value: { body: unknown; supabase: BotSupabaseClient } | Response,
+): value is Response {
+  return value instanceof Response;
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
