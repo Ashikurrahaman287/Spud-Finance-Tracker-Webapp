@@ -154,6 +154,17 @@ async def credit_command(message: Message, state: FSMContext, api: BackendApiCli
     await _show_menu(message, state, api, "credit")
 
 
+@router.message(Command("cancel", ignore_case=True))
+async def cancel_operation(message: Message, state: FSMContext) -> None:
+    if not await _require_private(message):
+        return
+    if await state.get_state() is None:
+        await message.answer("There is no active operation to cancel.")
+        return
+    await state.clear()
+    await message.answer("Operation cancelled. Nothing was saved.")
+
+
 async def _answer_callback(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
     if isinstance(callback.message, Message):
         await callback.message.edit_text(text, reply_markup=markup)
