@@ -178,7 +178,7 @@ def test_backend_error_keeps_draft_for_retry() -> None:
 
 def test_interrupted_expired_draft_is_cleared_without_saving() -> None:
     async def run_test() -> None:
-        state = _transaction_state()
+        state = await _transaction_state()
         await state.set_state(TransactionFlow.amount)
         await state.update_data(created_at=time.time() - 1300)
         message = SimpleNamespace(text="100", answer=AsyncMock())
