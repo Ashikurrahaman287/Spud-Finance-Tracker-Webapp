@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { getPublicAppUrl } from '@/lib/supabase/config';
 
 type TelegramAccount = {
   telegram_user_id: number;
@@ -164,7 +165,7 @@ export function SettingsForm(props: Props) {
       const supabase = createSupabaseBrowserClient();
       const { error } = await supabase.auth.updateUser(
         { email: normalizedEmail },
-        { emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
+        { emailRedirectTo: `${getPublicAppUrl(window.location.origin)}/auth/callback?next=/dashboard` },
       );
       if (error) {
         setEmailMessage("We could not request an email change. Try again later.");

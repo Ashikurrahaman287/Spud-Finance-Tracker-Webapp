@@ -172,14 +172,19 @@ For each intended Preview or Production environment, set only the actual values 
 
 | Name                                   | Value / handling                                                                                                             |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_URL`                  | Canonical HTTPS app origin used for Auth email-change redirects; optional locally, defaults to the current origin.            |
 | `NEXT_PUBLIC_SUPABASE_URL`             | URL of the Supabase project assigned to that Vercel environment.                                                             |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | That same project's publishable key (`sb_publishable_...`). Public/browser-visible by design.                                |
-| `SUPABASE_SECRET_KEY`                  | Same project's secret key. Server-only; required by the signed Telegram endpoints to call restricted pairing/financial RPCs. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | That same project's publishable key (`sb_publishable_...`). Preferred public/browser-visible key.                             |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`        | Legacy public key fallback; use only if no publishable key is configured. Must belong to the same project.                    |
+| `SUPABASE_SECRET_KEY`                  | Same project's secret key. Server-only; required by signed Telegram RPC operations.                                           |
+| `SUPABASE_SERVICE_ROLE_KEY`            | Legacy server-only fallback when `SUPABASE_SECRET_KEY` is absent. Existing installations may retain it; never expose or rename silently. |
 | `BOT_INTERNAL_API_SECRET`              | Shared random secret. Server-only; must match the value in the bot's private `.env`.                                         |
 
 Add these values in Vercel **Project → Settings → Environment Variables**; never commit them. Configure Preview and Production separately to prevent an accidental cross-environment database connection. Redeploy after changing variables because they are applied at build/deployment time.
 
 Keep both secret variables server-only in Vercel and set them only for the environment in which bot operations are enabled. Never prefix them with `NEXT_PUBLIC_`. Keep `TELEGRAM_BOT_TOKEN` in the bot container only, not Vercel.
+
+The web app uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` when present, otherwise `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Normal browser and server requests use this public key with the authenticated user's Supabase session. Privileged bot RPCs use a separate `server-only` admin client; it prefers `SUPABASE_SECRET_KEY` and accepts `SUPABASE_SERVICE_ROLE_KEY` only as a backwards-compatible fallback. These keys must belong to the same project as `NEXT_PUBLIC_SUPABASE_URL`. The admin client does not replace the signed bot request check or the identity/workspace checks inside the RPCs.
 
 ### Supabase settings for the deployed domain
 
@@ -332,8 +337,10 @@ If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows sign
 
 | Variable                               | Consumer            | Secret?               | Required now                                        |
 | -------------------------------------- | ------------------- | --------------------- | --------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | Web app             | No                    | Yes for Supabase-backed web features                |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web app             | No                    | Yes for Supabase-backed web features                |
+| `NEXT_PUBLIC_APP_URL`                  | Web Auth redirects  | No                    | Optional; recommended in production, current origin fallback otherwise |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Web app             | No                    | Required at web server startup                      |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web app             | No                    | Required unless the legacy anon key is supplied     |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`        | Web app             | No                    | Optional legacy fallback; same project as URL       |
 | `TELEGRAM_BOT_TOKEN`                   | Bot container       | **Yes**               | Yes to poll Telegram                                |
 | `BACKEND_API_BASE_URL`                 | Bot container       | No                    | Yes; Vercel origin for signed API and health checks |
 | `BOT_INTERNAL_API_SECRET`              | Bot + Vercel server | **Yes**               | Required; values must match                         |
@@ -341,7 +348,7 @@ If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows sign
 | `LOG_LEVEL`                            | Bot container       | No                    | Optional; defaults to `INFO`                        |
 | `REQUEST_TIMEOUT_SECONDS`              | Bot container       | No                    | Optional; defaults to `10`                          |
 | `SUPABASE_SECRET_KEY`                  | Vercel server only  | **Privileged secret** | Required for bot-only pairing/financial RPCs        |
-| `APP_URL`                              | No current consumer | No                    | Not required by the current code                    |
+| `SUPABASE_SERVICE_ROLE_KEY`            | Vercel server only  | **Privileged secret** | Optional legacy fallback; used only when secret key is absent |
 
 Never commit `.env`, `.env.local`, or `apps/bot/.env`. The checked-in `.env.example` files must contain placeholders only.
 

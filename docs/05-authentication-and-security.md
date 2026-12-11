@@ -75,12 +75,14 @@ Platform `admin`/support roles are distinct from workspace roles. Only a control
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Browser-visible endpoint; not a secret |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser-visible `sb_publishable_...` key; RLS and Auth still control data access |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Legacy browser-visible public-key fallback when the publishable key is absent |
 | `SUPABASE_SECRET_KEY` | Server only; `sb_secret_...` bypasses RLS and must never be prefixed `NEXT_PUBLIC_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Legacy server-only fallback when the secret key is absent; must never be exposed or silently renamed |
 | `TELEGRAM_BOT_TOKEN` | Bot process only; never in web bundle, image layer, logs, or repository |
 | `BOT_INTERNAL_API_SECRET` | Bot and server only; HMAC credential, rotate and restrict access |
-| `APP_URL` | Server configuration; use trusted canonical origin for redirects |
+| `NEXT_PUBLIC_APP_URL` | Optional canonical HTTPS origin for Auth email redirects; falls back to the current origin when unset |
 
-Use local ignored `.env` files for development and the chosen host's encrypted environment-variable store for deployment. `.env.example` contains placeholders only. Supabase is deprecating legacy `anon` and `service_role` API keys in early 2027; use publishable and secret keys for new configuration. Rotate any accidentally exposed secret immediately and review logs/access.
+Use local ignored `.env` files for development and the chosen host's encrypted environment-variable store for deployment. `.env.example` contains placeholders only. The web app prefers publishable/secret keys; legacy `anon`/`service_role` variables are explicit fallbacks for existing deployments. Normal user data access always uses the user's authenticated session, never the admin key. Rotate any accidentally exposed secret immediately and review logs/access.
 
 ## Telegram Update Verification and Abuse
 

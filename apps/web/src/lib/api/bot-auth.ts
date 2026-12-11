@@ -1,8 +1,9 @@
 import 'server-only';
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { apiError } from '@/lib/api/response';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const MAX_CLOCK_SKEW_SECONDS = 300;
 const UUID_PATTERN =
@@ -164,13 +165,10 @@ export async function authenticateBotRequest(
     );
   }
 
-  const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secretKey = process.env.SUPABASE_SECRET_KEY;
-  if (
-    !projectUrl ||
-    !secretKey ||
-    secretKey.startsWith('SERVER_ONLY_PLACEHOLDER')
-  ) {
+  let supabase: BotSupabaseClient;
+  try {
+    supabase = createSupabaseAdminClient<BotApiDatabase>();
+  } catch {
     return apiError(
       request,
       'INTERNAL_ERROR',
@@ -178,10 +176,6 @@ export async function authenticateBotRequest(
       500,
     );
   }
-
-  const supabase = createClient<BotApiDatabase>(projectUrl, secretKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
   const { data: accepted, error } = await supabase.rpc(
     'consume_bot_request_nonce',
     {

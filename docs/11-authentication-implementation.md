@@ -39,9 +39,9 @@ Password validation requires at least 12 characters with lowercase, uppercase, d
 Copy `apps/web/.env.example` to ignored `apps/web/.env.local` after creating the development project. Set:
 
 - `NEXT_PUBLIC_SUPABASE_URL`: the actual development project URL.
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: its `sb_publishable_...` key.
-- `APP_URL`: canonical local/deployed app URL for operational documentation; browser redirect construction uses the current same-origin and Supabase's allow-list.
-- `SUPABASE_SECRET_KEY`: placeholder only; not read by this implementation. If a reviewed future server operation needs it, keep it server-only and never name it `NEXT_PUBLIC_*`.
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: its `sb_publishable_...` key. `NEXT_PUBLIC_SUPABASE_ANON_KEY` is accepted only as a legacy public-key fallback.
+- `NEXT_PUBLIC_APP_URL`: optional canonical HTTPS origin for email-change redirects; local development can fall back to the current origin.
+- `SUPABASE_SECRET_KEY`: server-only key used only by the signed bot API's privileged RPC client. The legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted only as a fallback when this variable is absent. Neither key is used by browser clients or normal session-scoped data access.
 
 The local `supabase/config.toml` enables email sign-ups and confirmation, configures a 12-character mixed-complexity password policy, a six-digit OTP, and a 60-second resend interval, and allows `http://localhost:3000/auth/callback`. The hosted project needs equivalent Auth provider, confirmation, OTP email template, password, SMTP, and redirect settings configured manually in its Dashboard. The project is not currently linked. Configure a production-grade SMTP sender before public release; no vendor or paid service has been selected.
 
