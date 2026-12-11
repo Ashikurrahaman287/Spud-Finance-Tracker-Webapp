@@ -79,7 +79,7 @@ pnpm exec supabase migration list --remote
 
 Before any push, independently confirm in the Supabase Dashboard that the linked project ref is the development project. Review its current schema and migration history. Do not assume it is empty.
 
-The repository currently has eleven numbered migrations under `supabase/migrations/`, from `20261201000100` through `20261201001100`. Review all of them and check the remote PostgreSQL version before applying.
+The repository currently has nineteen numbered migrations under `supabase/migrations/`, from `20261201000100` through `20261211000800`. Review all of them and check the remote PostgreSQL version before applying.
 
 Preview the pending migration operation:
 

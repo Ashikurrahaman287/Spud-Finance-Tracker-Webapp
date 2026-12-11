@@ -210,10 +210,10 @@ For a frontend-only failure, use Vercel's deployment list to promote the last kn
 
 ## 7. Hosted Supabase migration workflow (development first)
 
-No hosted project is currently linked. Do not proceed to production until the development workflow and release gates are complete.
+No hosted project for this application has been confirmed. The authenticated Supabase account inventory does not contain a matching project, while local CLI metadata references an unverified remote target. Do not link or use that target until the owner confirms the intended development or production project. Do not proceed to production until the development workflow and release gates are complete.
 
 1. Create a dedicated Supabase **development** project. Keep its project ref, database password, and access token in a secure password manager.
-2. Review every pending file in `supabase/migrations/` in order. There are eleven numbered migrations in the current repository. Check compatibility with the actual hosted PostgreSQL version and inspect the remote schema/history before applying anything.
+2. Review every pending file in `supabase/migrations/` in order. There are nineteen numbered migrations in the current repository. Check compatibility with the actual hosted PostgreSQL version and inspect the remote schema/history before applying anything.
 3. Authenticate the CLI interactively:
 
    ```powershell
