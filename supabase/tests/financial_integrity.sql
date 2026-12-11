@@ -194,11 +194,12 @@ BEGIN
       'profiles', 'user_settings', 'workspaces', 'workspace_members', 'user_roles',
       'telegram_accounts', 'categories', 'notifications', 'activity_logs', 'admin_logs',
       'financial_accounts', 'payment_methods', 'transactions', 'transaction_splits',
+      'debt_credit_records', 'debt_credit_events',
       'account_entries', 'bot_updates', 'bot_events', 'bot_request_nonces'
     )
     AND c.relrowsecurity;
-  IF v_rows <> 18 THEN
-    RAISE EXCEPTION 'Expected RLS on 18 user/platform tables; found %', v_rows;
+  IF v_rows <> 20 THEN
+    RAISE EXCEPTION 'Expected RLS on 20 user/platform tables; found %', v_rows;
   END IF;
 
   IF NOT EXISTS (
@@ -212,6 +213,7 @@ BEGIN
         'profiles', 'user_settings', 'workspaces', 'workspace_members', 'user_roles',
         'telegram_accounts', 'categories', 'notifications', 'activity_logs', 'admin_logs',
         'financial_accounts', 'payment_methods', 'transactions', 'transaction_splits',
+        'debt_credit_records', 'debt_credit_events',
         'account_entries', 'bot_updates', 'bot_events', 'bot_request_nonces'
       )
       AND ('anon'::name = ANY (roles) OR qual = 'true' OR with_check = 'true')
