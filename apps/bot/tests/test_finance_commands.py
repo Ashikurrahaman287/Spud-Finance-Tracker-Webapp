@@ -47,32 +47,30 @@ def test_parse_transaction_date_rejects_invalid_dates() -> None:
     assert _parse_transaction_date("2026-12-11") == date(2026, 12, 11)
 
 
-def _transaction_state(transaction_type: str = "income") -> FSMContext:
+async def _transaction_state(transaction_type: str = "income") -> FSMContext:
     state = FSMContext(
         storage=MemoryStorage(),
         key=StorageKey(bot_id=1, chat_id=2, user_id=3),
     )
-    asyncio.run(
-        state.set_data(
-            {
-                "transaction_type": transaction_type,
-                "amount": "250.00",
-                "category": "Food" if transaction_type == "expense" else "Salary",
-                "description": "Lunch",
-                "transaction_date": "2026-12-11",
-                "draft_id": "4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
-                "created_at": time.time(),
-            }
-        )
+    await state.set_data(
+        {
+            "transaction_type": transaction_type,
+            "amount": "250.00",
+            "category": "Food" if transaction_type == "expense" else "Salary",
+            "description": "Lunch",
+            "transaction_date": "2026-12-11",
+            "draft_id": "4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
+            "created_at": time.time(),
+        }
     )
-    asyncio.run(state.set_state(TransactionFlow.confirmation))
+    await state.set_state(TransactionFlow.confirmation)
     return state
 
 
 @pytest.mark.parametrize(("transaction_type", "category"), [("income", "Salary"), ("expense", "Food")])
 def test_confirm_successful_income_and_expense(transaction_type: str, category: str) -> None:
     async def run_test() -> None:
-        state = _transaction_state(transaction_type)
+        state = await _transaction_state(transaction_type)
         api = SimpleNamespace(
             record_transaction=AsyncMock(
                 return_value={"currency_code": "BDT", "amount_minor": 25000, "duplicate": False}
@@ -102,7 +100,7 @@ def test_confirm_successful_income_and_expense(transaction_type: str, category: 
 
 def test_duplicate_confirmation_submits_only_once() -> None:
     async def run_test() -> None:
-        state = _transaction_state()
+        state = await _transaction_state()
         api = SimpleNamespace(
             record_transaction=AsyncMock(
                 return_value={"currency_code": "BDT", "amount_minor": 25000, "duplicate": False}
@@ -122,7 +120,7 @@ def test_duplicate_confirmation_submits_only_once() -> None:
 
 def test_cancelled_transaction_is_not_submitted() -> None:
     async def run_test() -> None:
-        state = _transaction_state()
+        state = await _transaction_state()
         api = SimpleNamespace(record_transaction=AsyncMock())
         callback = SimpleNamespace(message=None, answer=AsyncMock())
 
@@ -136,7 +134,7 @@ def test_cancelled_transaction_is_not_submitted() -> None:
 
 def test_invalid_category_callback_does_not_advance_flow() -> None:
     async def run_test() -> None:
-        state = _transaction_state()
+        state = await _transaction_state()
         await state.update_data(categories=["Food"])
         await state.set_state(TransactionFlow.category)
         callback = SimpleNamespace(data="tx:category:8", answer=AsyncMock())
@@ -150,7 +148,7 @@ def test_invalid_category_callback_does_not_advance_flow() -> None:
 
 def test_unlinked_user_cannot_start_a_transaction() -> None:
     async def run_test() -> None:
-        state = _transaction_state()
+        state = await _transaction_state()
         api = SimpleNamespace(categories=AsyncMock())
         message = SimpleNamespace(
             chat=SimpleNamespace(type="private"), from_user=None, answer=AsyncMock()
@@ -165,7 +163,7 @@ def test_unlinked_user_cannot_start_a_transaction() -> None:
 
 def test_backend_error_keeps_draft_for_retry() -> None:
     async def run_test() -> None:
-        state = _transaction_state()
+        state = await _transaction_state()
         api = SimpleNamespace(record_transaction=AsyncMock(side_effect=BackendApiError("Backend error")))
         callback = SimpleNamespace(
             from_user=SimpleNamespace(id=91), message=None, answer=AsyncMock()
