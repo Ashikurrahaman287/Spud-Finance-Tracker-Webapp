@@ -18,24 +18,36 @@ export async function POST(request: Request) {
       400,
     );
 
-  const { telegram_user_id, transaction_type, amount, description, update_id } =
-    auth.body;
+  const {
+    telegram_user_id,
+    transaction_type,
+    amount,
+    category,
+    description,
+    transaction_date,
+    draft_id,
+  } = auth.body;
+  const parsedDate =
+    typeof transaction_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(transaction_date)
+      ? new Date(`${transaction_date}T00:00:00.000Z`)
+      : null;
   if (
     typeof telegram_user_id !== 'number' ||
     !Number.isSafeInteger(telegram_user_id) ||
     telegram_user_id < 1 ||
-    (transaction_type !== 'income' &&
-      transaction_type !== 'expense' &&
-      transaction_type !== 'debt') ||
+    (transaction_type !== 'income' && transaction_type !== 'expense') ||
     typeof amount !== 'string' ||
     !/^\d{1,13}(?:\.\d{1,3})?$/.test(amount) ||
     Number(amount) <= 0 ||
+    typeof category !== 'string' ||
+    category.trim().length < 1 ||
+    category.length > 80 ||
     typeof description !== 'string' ||
-    description.trim().length < 1 ||
     description.length > 500 ||
-    typeof update_id !== 'number' ||
-    !Number.isSafeInteger(update_id) ||
-    update_id < 1
+    parsedDate === null ||
+    parsedDate.toISOString().slice(0, 10) !== transaction_date ||
+    typeof draft_id !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft_id)
   ) {
     return apiError(
       request,
@@ -45,17 +57,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const resolvedType = transaction_type === 'income' ? 'income' : 'expense';
-  const resolvedDescription =
-    transaction_type === 'debt'
-      ? `Debt: ${description.trim()}`
-      : description.trim();
   const { data, error } = await auth.supabase.rpc('bot_post_income_expense', {
     p_telegram_user_id: telegram_user_id,
-    p_transaction_type: resolvedType,
+    p_transaction_type: transaction_type,
     p_amount: amount,
-    p_description: resolvedDescription,
-    p_idempotency_key: `tg:${telegram_user_id}:${update_id}`,
+    p_category_name: category.trim(),
+    p_description: description.trim(),
+    p_transaction_date: transaction_date,
+    p_idempotency_key: `tg:${telegram_user_id}:${draft_id}`,
   });
   if (error) {
     if (error.message.includes('A single active workspace is required')) {

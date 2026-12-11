@@ -53,8 +53,10 @@ class BackendApiClient:
         telegram_user_id: int,
         transaction_type: str,
         amount: str,
+        category: str,
         description: str,
-        update_id: int,
+        transaction_date: str,
+        draft_id: str,
     ) -> dict[str, Any]:
         return await self._post(
             "/api/internal/bot/v1/transactions",
@@ -62,9 +64,17 @@ class BackendApiClient:
                 "telegram_user_id": telegram_user_id,
                 "transaction_type": transaction_type,
                 "amount": amount,
+                "category": category,
                 "description": description,
-                "update_id": update_id,
+                "transaction_date": transaction_date,
+                "draft_id": draft_id,
             },
+        )
+
+    async def categories(self, telegram_user_id: int, transaction_type: str) -> dict[str, Any]:
+        return await self._post(
+            "/api/internal/bot/v1/categories",
+            {"telegram_user_id": telegram_user_id, "transaction_type": transaction_type},
         )
 
     async def summary(self, telegram_user_id: int, period: str) -> dict[str, Any]:

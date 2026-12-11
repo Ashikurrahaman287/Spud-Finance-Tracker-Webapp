@@ -40,9 +40,15 @@ type BotApiDatabase = {
           p_telegram_user_id: number;
           p_transaction_type: string;
           p_amount: number | string;
+          p_category_name: string;
           p_description: string;
+          p_transaction_date: string;
           p_idempotency_key: string;
         };
+        Returns: Json;
+      };
+      bot_get_transaction_categories: {
+        Args: { p_telegram_user_id: number; p_transaction_type: string };
         Returns: Json;
       };
       bot_get_financial_summary: {

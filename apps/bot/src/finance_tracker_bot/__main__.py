@@ -3,6 +3,7 @@ import logging
 
 from aiogram import Bot, Dispatcher
 from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
+from aiogram.fsm.storage.memory import MemoryStorage
 
 from .config import Settings
 from .routers.health import BOT_COMMANDS, router
@@ -10,7 +11,7 @@ from .services.api_client import BackendApiClient
 
 
 def create_dispatcher(api: BackendApiClient) -> Dispatcher:
-    dispatcher = Dispatcher()
+    dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher["api"] = api
     dispatcher.include_router(router)
     return dispatcher

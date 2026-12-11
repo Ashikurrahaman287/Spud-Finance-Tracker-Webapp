@@ -34,8 +34,11 @@ DECLARE
   v_pair_user_id uuid;
   v_result jsonb;
   v_duplicate jsonb;
+  v_categories jsonb;
   v_summary jsonb;
   v_transaction_id uuid;
+  v_workspace_id uuid := '92000000-0000-0000-0000-000000000001';
+  v_unlinked_rejected boolean := false;
 BEGIN
   IF NOT public.consume_bot_request_nonce(v_nonce, now()) THEN
     RAISE EXCEPTION 'A fresh bot nonce was rejected';
@@ -51,8 +54,15 @@ BEGIN
     RAISE EXCEPTION 'Pairing returned the wrong user';
   END IF;
 
+  v_categories := public.bot_get_transaction_categories(v_telegram_user_id, 'expense');
+  IF NOT v_categories->'categories' @> '["Food"]'::jsonb
+     OR v_categories->>'currency_code' <> 'BDT' THEN
+    RAISE EXCEPTION 'Default expense categories or workspace currency were not returned';
+  END IF;
+
   v_result := public.bot_post_income_expense(
-    v_telegram_user_id, 'expense', 250, 'Lunch', 'tg:9100000001:1'
+    v_telegram_user_id, 'expense', 250, 'Food', 'Lunch',
+    timezone('Asia/Dhaka', now())::date, 'tg:9100000001:1'
   );
   v_transaction_id := (v_result->>'transaction_id')::uuid;
   IF v_result->>'currency_code' <> 'BDT'
@@ -62,7 +72,8 @@ BEGIN
   END IF;
 
   v_duplicate := public.bot_post_income_expense(
-    v_telegram_user_id, 'expense', 250, 'Lunch', 'tg:9100000001:1'
+    v_telegram_user_id, 'expense', 250, 'Food', 'Lunch',
+    timezone('Asia/Dhaka', now())::date, 'tg:9100000001:1'
   );
   IF (v_duplicate->>'transaction_id')::uuid <> v_transaction_id
      OR v_duplicate->>'duplicate' <> 'true' THEN
@@ -71,7 +82,7 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1 FROM public.transactions
-    WHERE id = v_transaction_id AND source = 'telegram'
+    WHERE id = v_transaction_id AND workspace_id = v_workspace_id AND source = 'telegram'
       AND transaction_type = 'expense' AND amount_minor = 25000
   ) OR NOT EXISTS (
     SELECT 1 FROM public.account_entries
@@ -79,6 +90,40 @@ BEGIN
       AND amount_minor = -25000 AND currency_code = 'BDT'
   ) THEN
     RAISE EXCEPTION 'Telegram expense did not create its transaction and ledger entry';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.transaction_splits AS s
+    JOIN public.categories AS c ON c.id = s.category_id AND c.workspace_id = s.workspace_id
+    WHERE s.transaction_id = v_transaction_id AND c.name = 'Food' AND s.amount_minor = 25000
+  ) THEN
+    RAISE EXCEPTION 'Telegram transaction category was not recorded in the ledger';
+  END IF;
+
+  BEGIN
+    PERFORM public.bot_post_income_expense(
+      v_telegram_user_id, 'expense', 250, 'Salary', 'Wrong type',
+      timezone('Asia/Dhaka', now())::date, 'tg:9100000001:invalid-category'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    v_unlinked_rejected := true;
+  END;
+  IF NOT v_unlinked_rejected THEN
+    RAISE EXCEPTION 'A category of the wrong transaction type was accepted';
+  END IF;
+
+  v_unlinked_rejected := false;
+  BEGIN
+    PERFORM public.bot_post_income_expense(
+      v_telegram_user_id + 1, 'expense', 250, 'Food', 'Unlinked identity',
+      timezone('Asia/Dhaka', now())::date, 'tg:9100000002:1'
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    v_unlinked_rejected := true;
+  END;
+  IF NOT v_unlinked_rejected THEN
+    RAISE EXCEPTION 'An unlinked Telegram identity was allowed to post';
   END IF;
 
   v_summary := public.bot_get_financial_summary(v_telegram_user_id, 'today');

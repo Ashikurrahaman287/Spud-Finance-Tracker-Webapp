@@ -1,20 +1,35 @@
 import re
-from datetime import datetime
+import time
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from aiogram import Router
+from aiogram import F, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import BotCommand, Message
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from ..services.api_client import BackendApiClient, BackendApiError
 
 router = Router(name="finance")
+
+
+class TransactionFlow(StatesGroup):
+    amount = State()
+    category = State()
+    description = State()
+    transaction_date = State()
+    confirmation = State()
+
+
 BOT_COMMANDS = [
     BotCommand(command="start", description="Start the bot"),
     BotCommand(command="help", description="Show available commands"),
-    BotCommand(command="debt", description="Record an expense"),
     BotCommand(command="income", description="Record income"),
+    BotCommand(command="expense", description="Record an expense"),
+    BotCommand(command="cancel", description="Cancel the current entry"),
     BotCommand(command="today", description="Today's transactions"),
     BotCommand(command="l7", description="Transactions from last 7 days"),
     BotCommand(command="l30", description="Transactions from last 30 days"),
@@ -44,17 +59,59 @@ def _format_money(amount_minor: int, currency: str) -> str:
     return f"{currency} {amount:,.{digits}f}"
 
 
-def _parse_amount(raw: str) -> tuple[str, str] | None:
-    parts = raw.strip().split(maxsplit=1)
-    if len(parts) != 2 or not _AMOUNT_PATTERN.fullmatch(parts[0]):
+def _parse_transaction_amount(raw: str) -> str | None:
+    value = raw.strip()
+    if not _AMOUNT_PATTERN.fullmatch(value):
         return None
     try:
-        amount = Decimal(parts[0])
+        amount = Decimal(value)
     except InvalidOperation:
         return None
-    if not amount.is_finite() or amount <= 0 or len(parts[1].strip()) > 500:
+    if not amount.is_finite() or amount <= 0:
         return None
-    return format(amount, "f"), parts[1].strip()
+    return format(amount, "f")
+
+
+def _parse_transaction_date(raw: str) -> date | None:
+    value = raw.strip().lower()
+    if value == "today":
+        return datetime.now(timezone.utc).date()
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.isoformat() == value else None
+
+
+def _is_expired(data: dict[str, object]) -> bool:
+    created_at = data.get("created_at")
+    return not isinstance(created_at, (int, float)) or time.time() - created_at > 1200
+
+
+def _category_keyboard(categories: list[str]) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=name, callback_data=f"tx:category:{index}")]
+            for index, name in enumerate(categories)
+        ]
+    )
+
+
+def _date_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Today", callback_data="tx:today")]]
+    )
+
+
+def _confirmation_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="Confirm", callback_data="tx:confirm"),
+                InlineKeyboardButton(text="Cancel", callback_data="tx:cancel"),
+            ]
+        ]
+    )
 
 
 async def _require_private(message: Message) -> bool:
@@ -75,10 +132,8 @@ async def help_command(message: Message) -> None:
     await message.answer(
         "Spud Finance Tracker commands:\n\n"
         f"{command_list}\n\n"
-        "Examples:\n"
-        "/Debt 250 Lunch\n"
-        "/Income 5000 Salary\n\n"
-        "/Debt records an expense, not a loan/debt balance. "
+        "Use /income or /expense to enter a transaction. You will review it before it is saved. "
+        "Use /cancel to discard an unfinished entry. "
         "Your Telegram account must first be linked to your web account. "
         "Do not send passwords or payment credentials here."
     )
@@ -120,50 +175,213 @@ async def settings(message: Message) -> None:
     )
 
 
-async def _record(message: Message, command: CommandObject, api: BackendApiClient, kind: str) -> None:
+async def _start_transaction(
+    message: Message,
+    state: FSMContext,
+    api: BackendApiClient,
+    transaction_type: str,
+) -> None:
     if not await _require_private(message):
         return
-    parsed = _parse_amount(command.args or "")
-    if parsed is None:
-        await message.answer(f"Usage: /{kind} amount description\nExample: /{kind} 250 Lunch")
-        return
-
-    amount, description = parsed
-    user = message.from_user
+    await state.clear()
     try:
-        result = await api.record_transaction(
-            user.id,
-            "income" if kind == "Income" else kind.lower(),
-            amount,
-            description,
-            message.message_id,
-        )
+        result = await api.categories(message.from_user.id, transaction_type)
     except BackendApiError as error:
         await message.answer(str(error))
         return
-
+    categories = result.get("categories")
     currency = result.get("currency_code")
-    amount_minor = result.get("amount_minor")
-    if not isinstance(currency, str) or not isinstance(amount_minor, int):
-        await message.answer("The transaction was submitted, but the backend response was invalid. Check your website transaction history.")
+    timezone_name = result.get("timezone", "UTC")
+    if (
+        not isinstance(categories, list)
+        or not categories
+        or not all(isinstance(item, str) for item in categories)
+        or not isinstance(currency, str)
+    ):
+        await message.answer("Categories are unavailable. Finish account setup in the web app, then try again.")
         return
-    label = "income" if kind == "Income" else "expense"
-    response = f"Saved {label}: {_format_money(amount_minor, currency)} — {description}"
-    if kind == "Debt":
-        response += "\nThis is recorded as an expense; debt/loan balances are not supported."
-    if result.get("duplicate") is True:
-        response = f"This Telegram update was already recorded: {_format_money(amount_minor, currency)} — {description}"
-    await message.answer(response)
-
-
-@router.message(Command("debt", ignore_case=True))
-async def debt(message: Message, command: CommandObject, api: BackendApiClient) -> None:
-    await _record(message, command, api, "Debt")
+    await state.update_data(
+        transaction_type=transaction_type,
+        categories=categories,
+        currency_code=currency,
+        timezone=timezone_name if isinstance(timezone_name, str) else "UTC",
+        draft_id=str(uuid4()),
+        created_at=time.time(),
+    )
+    await state.set_state(TransactionFlow.amount)
+    await message.answer(f"What is the {transaction_type} amount? Send a positive number.")
 
 
 @router.message(Command("income", ignore_case=True))
-async def income(message: Message, command: CommandObject, api: BackendApiClient) -> None:
-    await _record(message, command, api, "Income")
+async def income(message: Message, state: FSMContext, api: BackendApiClient) -> None:
+    await _start_transaction(message, state, api, "income")
+
+
+@router.message(Command("expense", ignore_case=True))
+async def expense(message: Message, state: FSMContext, api: BackendApiClient) -> None:
+    await _start_transaction(message, state, api, "expense")
+
+
+@router.message(Command("cancel", ignore_case=True))
+async def cancel_transaction(message: Message, state: FSMContext) -> None:
+    if not await _require_private(message):
+        return
+    if await state.get_state() is None:
+        await message.answer("There is no transaction to cancel.")
+        return
+    await state.clear()
+    await message.answer("Transaction cancelled. Nothing was saved.")
+
+
+@router.message(TransactionFlow.amount, F.text)
+async def transaction_amount(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    if _is_expired(data):
+        await state.clear()
+        await message.answer("This transaction draft expired. Start again with /income or /expense.")
+        return
+    amount = _parse_transaction_amount(message.text or "")
+    if amount is None:
+        await message.answer("Enter a positive amount, for example 250 or 12.50.")
+        return
+    await state.update_data(amount=amount)
+    await state.set_state(TransactionFlow.category)
+    categories = data.get("categories", [])
+    await message.answer("Select a category:", reply_markup=_category_keyboard(categories))
+
+
+@router.callback_query(TransactionFlow.category, F.data.startswith("tx:category:"))
+async def transaction_category(callback: CallbackQuery, state: FSMContext) -> None:
+    data = await state.get_data()
+    if _is_expired(data):
+        await state.clear()
+        await callback.answer("This draft expired. Start again with /income or /expense.", show_alert=True)
+        return
+    categories = data.get("categories", [])
+    try:
+        index = int((callback.data or "").rsplit(":", 1)[1])
+        category = categories[index]
+    except (ValueError, IndexError, TypeError):
+        await callback.answer("That category is no longer available.", show_alert=True)
+        return
+    await state.update_data(category=category)
+    await state.set_state(TransactionFlow.description)
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer(
+            "Add a short description, or press Skip.",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text="Skip", callback_data="tx:skip-description")]]
+            ),
+        )
+
+
+@router.message(TransactionFlow.description, F.text)
+async def transaction_description(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    if _is_expired(data):
+        await state.clear()
+        await message.answer("This transaction draft expired. Start again with /income or /expense.")
+        return
+    description = (message.text or "").strip()
+    if len(description) > 500:
+        await message.answer("Keep the description under 500 characters, or press Skip.")
+        return
+    await state.update_data(description=description)
+    await state.set_state(TransactionFlow.transaction_date)
+    await message.answer("Send the transaction date as YYYY-MM-DD, or press Today.", reply_markup=_date_keyboard())
+
+
+@router.callback_query(TransactionFlow.description, F.data == "tx:skip-description")
+async def skip_transaction_description(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.update_data(description="")
+    await state.set_state(TransactionFlow.transaction_date)
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer("Send the transaction date as YYYY-MM-DD, or press Today.", reply_markup=_date_keyboard())
+
+
+async def _show_transaction_confirmation(message: Message, state: FSMContext, transaction_date: date) -> None:
+    data = await state.get_data()
+    if _is_expired(data):
+        await state.clear()
+        await message.answer("This transaction draft expired. Start again with /income or /expense.")
+        return
+    await state.update_data(transaction_date=transaction_date.isoformat())
+    await state.set_state(TransactionFlow.confirmation)
+    transaction_type = str(data["transaction_type"])
+    description = str(data.get("description", "")) or "(none)"
+    currency = str(data.get("currency_code", ""))
+    summary = (
+        f"Confirm your transaction:\n\n"
+        f"Type: {transaction_type.title()}\n"
+        f"Amount: {currency} {data['amount']}\n"
+        f"Category: {data['category']}\n"
+        f"Description: {description}\n"
+        f"Date: {transaction_date.isoformat()}"
+    )
+    await message.answer(summary, reply_markup=_confirmation_keyboard())
+
+
+@router.message(TransactionFlow.transaction_date, F.text)
+async def transaction_date(message: Message, state: FSMContext) -> None:
+    parsed = _parse_transaction_date(message.text or "")
+    if parsed is None:
+        await message.answer("That date is invalid. Use YYYY-MM-DD, for example 2026-12-11.")
+        return
+    await _show_transaction_confirmation(message, state, parsed)
+
+
+@router.callback_query(TransactionFlow.transaction_date, F.data == "tx:today")
+async def transaction_today(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await _show_transaction_confirmation(callback.message, state, datetime.now(timezone.utc).date())
+
+
+@router.callback_query(TransactionFlow.confirmation, F.data == "tx:cancel")
+async def cancel_transaction_confirmation(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await callback.answer("Cancelled")
+    if isinstance(callback.message, Message):
+        await callback.message.edit_text("Transaction cancelled. Nothing was saved.")
+
+
+@router.callback_query(TransactionFlow.confirmation, F.data == "tx:confirm")
+async def confirm_transaction(callback: CallbackQuery, state: FSMContext, api: BackendApiClient) -> None:
+    data = await state.get_data()
+    if _is_expired(data):
+        await state.clear()
+        await callback.answer("This draft expired. Start again with /income or /expense.", show_alert=True)
+        return
+    try:
+        result = await api.record_transaction(
+            callback.from_user.id,
+            str(data["transaction_type"]),
+            str(data["amount"]),
+            str(data.get("category", "")),
+            str(data.get("description", "")),
+            str(data["transaction_date"]),
+            str(data["draft_id"]),
+        )
+    except BackendApiError as error:
+        await callback.answer("Could not save this transaction", show_alert=True)
+        if isinstance(callback.message, Message):
+            await callback.message.answer(str(error))
+        return
+    currency = result.get("currency_code")
+    amount_minor = result.get("amount_minor")
+    if not isinstance(currency, str) or not isinstance(amount_minor, int):
+        await callback.answer("The backend response was invalid", show_alert=True)
+        return
+    label = str(data["transaction_type"]).title()
+    suffix = " (already recorded)" if result.get("duplicate") is True else ""
+    await state.clear()
+    await callback.answer("Saved")
+    if isinstance(callback.message, Message):
+        await callback.message.edit_text(
+            f"{label} recorded successfully{suffix}: {_format_money(amount_minor, currency)}"
+        )
 
 
 async def _show_summary(message: Message, api: BackendApiClient, period: str, title: str) -> None:
