@@ -328,4 +328,99 @@ END;
 $$;
 
 RESET ROLE;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '95000000-0000-4000-8000-000000000001', true);
+DO $$
+DECLARE
+  v_workspace_id uuid := '96000000-0000-4000-8000-000000000001';
+  v_today date := timezone('Asia/Dhaka', now())::date;
+  v_record_id uuid;
+  v_result jsonb;
+  v_denied boolean := false;
+BEGIN
+  v_result := public.web_create_debt_credit(
+    v_workspace_id, 'debt', 'Web fixture', 500, 'Cross-platform check',
+    v_today, v_today + 5, 'a1000000-0000-4000-8000-000000000001'
+  );
+  v_record_id := (v_result->>'id')::uuid;
+  IF (v_result->>'balance_minor')::bigint <> 50000
+     OR v_result->>'status' <> 'outstanding' THEN
+    RAISE EXCEPTION 'Authenticated web debt creation returned an incorrect balance';
+  END IF;
+
+  IF NOT public.web_edit_debt_credit(
+    v_workspace_id, v_record_id, 'Web fixture edited', 'Updated details', v_today + 10
+  ) THEN
+    RAISE EXCEPTION 'Authenticated web debt edit failed';
+  END IF;
+
+  v_result := public.web_settle_debt_credit(
+    v_workspace_id, v_record_id, 100, 5, 2, v_today,
+    'a1000000-0000-4000-8000-000000000002'
+  );
+  IF (v_result->>'balance_minor')::bigint <> 40000
+     OR (v_result->>'interest_minor')::bigint <> 500
+     OR (v_result->>'fees_minor')::bigint <> 200
+     OR v_result->>'status' <> 'partially_settled' THEN
+    RAISE EXCEPTION 'Authenticated web settlement returned incorrect principal or charges';
+  END IF;
+
+  BEGIN
+    PERFORM public.web_create_debt_credit(
+      '96000000-0000-4000-8000-000000000002', 'debt', 'Foreign workspace', 1,
+      '', v_today, NULL, 'a1000000-0000-4000-8000-000000000003'
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_denied := true;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'Authenticated user wrote debt into another workspace';
+  END IF;
+
+  IF has_function_privilege('anon', 'public.web_create_debt_credit(uuid,text,text,numeric,text,date,date,uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.web_create_debt_credit(uuid,text,text,numeric,text,date,date,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Web debt RPC grants are not restricted to authenticated users';
+  END IF;
+END;
+$$;
+RESET ROLE;
+
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+  v_record_id uuid;
+  v_result jsonb;
+  v_charge_count bigint;
+  v_charge_total bigint;
+BEGIN
+  SELECT id INTO v_record_id
+  FROM public.debt_credit_records
+  WHERE workspace_id = '96000000-0000-4000-8000-000000000001'
+    AND person_name = 'Web fixture edited';
+  v_result := public.bot_get_debt_credit(
+    9500000001, 'debt', v_record_id, true
+  );
+  IF v_result->'record'->>'person_name' <> 'Web fixture edited'
+     OR (v_result->'record'->>'outstanding_minor')::bigint <> 40000
+     OR jsonb_array_length(v_result->'events') <> 2 THEN
+    RAISE EXCEPTION 'Bot read RPC did not return the web-created obligation and settlement';
+  END IF;
+  SELECT count(*), coalesce(sum(amount_minor), 0)
+    INTO v_charge_count, v_charge_total
+  FROM public.transactions
+  WHERE source = 'web' AND transaction_type = 'expense'
+    AND idempotency_key LIKE 'web-ob:a1000000-0000-4000-8000-000000000002:%';
+  IF NOT EXISTS (
+    SELECT 1 FROM public.debt_credit_records
+    WHERE workspace_id = '96000000-0000-4000-8000-000000000001'
+      AND person_name = 'Web fixture edited'
+      AND outstanding_minor = 40000
+      AND status = 'partially_settled'
+  ) OR v_charge_count <> 2 OR v_charge_total <> 700 THEN
+    RAISE EXCEPTION 'Web debt operation was not stored consistently for bot and reports';
+  END IF;
+END;
+$$;
+RESET ROLE;
 ROLLBACK;
