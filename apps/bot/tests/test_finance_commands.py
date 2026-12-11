@@ -3,7 +3,7 @@ import logging
 import time
 from datetime import date
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiogram.exceptions import TelegramNetworkError
 from aiogram.fsm.context import FSMContext
@@ -235,7 +235,7 @@ def test_command_registration_network_error_does_not_block_polling_startup() -> 
 
 def test_polling_retries_after_telegram_network_error() -> None:
     dispatcher = AsyncMock()
-    dispatcher.resolve_used_update_types.return_value = ["message"]
+    dispatcher.resolve_used_update_types = Mock(return_value=["message"])
     dispatcher.start_polling.side_effect = [
         TelegramNetworkError(
             method=SetMyCommands(commands=[]),
