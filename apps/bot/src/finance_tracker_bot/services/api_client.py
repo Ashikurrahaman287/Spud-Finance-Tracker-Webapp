@@ -77,6 +77,23 @@ class BackendApiClient:
             {"telegram_user_id": telegram_user_id, "transaction_type": transaction_type},
         )
 
+    async def debt_credit(
+        self,
+        telegram_user_id: int,
+        action: str,
+        record_type: str,
+        **details: Any,
+    ) -> dict[str, Any]:
+        return await self._post(
+            "/api/internal/bot/v1/debt-credit",
+            {
+                "telegram_user_id": telegram_user_id,
+                "action": action,
+                "record_type": record_type,
+                **details,
+            },
+        )
+
     async def summary(self, telegram_user_id: int, period: str) -> dict[str, Any]:
         return await self._post(
             "/api/internal/bot/v1/summary",

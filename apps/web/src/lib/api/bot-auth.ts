@@ -51,6 +51,40 @@ type BotApiDatabase = {
         Args: { p_telegram_user_id: number; p_transaction_type: string };
         Returns: Json;
       };
+      bot_create_debt_credit: {
+        Args: {
+          p_telegram_user_id: number;
+          p_record_type: string;
+          p_person_name: string;
+          p_amount: number | string;
+          p_description: string;
+          p_opened_on: string;
+          p_due_on: string | null;
+          p_idempotency_key: string;
+        };
+        Returns: Json;
+      };
+      bot_settle_debt_credit: {
+        Args: {
+          p_telegram_user_id: number;
+          p_obligation_id: string;
+          p_principal_amount: number | string;
+          p_interest_amount: number | string;
+          p_fees_amount: number | string;
+          p_event_date: string;
+          p_idempotency_key: string;
+        };
+        Returns: Json;
+      };
+      bot_get_debt_credit: {
+        Args: {
+          p_telegram_user_id: number;
+          p_record_type: string;
+          p_obligation_id?: string | null;
+          p_include_history?: boolean;
+        };
+        Returns: Json;
+      };
       bot_get_financial_summary: {
         Args: { p_telegram_user_id: number; p_period: string };
         Returns: Json;
