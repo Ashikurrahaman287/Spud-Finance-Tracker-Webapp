@@ -255,13 +255,14 @@ async def begin_record(callback: CallbackQuery, state: FSMContext) -> None:
     if data.get("record_type") != record_type or not isinstance(data.get("currency_code"), str):
         await callback.answer("Start again with /debt or /credit", show_alert=True)
         return
-    await state.clear()
-    await state.update_data(
+    draft_data = {
         **data,
-        draft_id=str(uuid4()),
-        created_at=time.time(),
-        record_type=record_type,
-    )
+        "draft_id": str(uuid4()),
+        "created_at": time.time(),
+        "record_type": record_type,
+    }
+    await state.clear()
+    await state.update_data(**draft_data)
     await state.set_state(DebtCreditFlow.person_name)
     await callback.answer()
     if isinstance(callback.message, Message):
@@ -588,13 +589,19 @@ async def _begin_settlement(
     obligation_id: str,
 ) -> None:
     try:
-        record = await _load_record(callback, api, record_type, obligation_id)
+        result = await api.debt_credit(
+            callback.from_user.id,
+            "detail",
+            record_type,
+            obligation_id=obligation_id,
+        )
     except BackendApiError as error:
         await callback.answer("Could not load this record", show_alert=True)
         if isinstance(callback.message, Message):
             await callback.message.answer(str(error))
         return
-    if record is None:
+    record = result.get("record")
+    if not isinstance(record, dict):
         await callback.answer("Record not found", show_alert=True)
         return
     balance = record.get("balance_minor")
@@ -608,7 +615,7 @@ async def _begin_settlement(
         obligation_id=obligation_id,
         record=record,
         currency_code=currency,
-        timezone="UTC",
+        timezone=result.get("timezone") if isinstance(result.get("timezone"), str) else "UTC",
         remaining_minor=balance,
         draft_id=str(uuid4()),
         created_at=time.time(),
@@ -674,7 +681,8 @@ async def _set_optional_amount(
         return
     await state.update_data(**{field: amount})
     await state.set_state(next_state)
-    await message.answer(prompt, reply_markup=_skip_keyboard("fees" if field == "interest_amount" else "unused"))
+    markup = _skip_keyboard("fees") if field == "interest_amount" else _date_keyboard("settle")
+    await message.answer(prompt, reply_markup=markup)
 
 
 @router.message(DebtCreditFlow.settlement_interest, F.text)

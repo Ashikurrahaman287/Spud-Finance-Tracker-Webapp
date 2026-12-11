@@ -6,6 +6,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 from aiogram.fsm.storage.memory import MemoryStorage
 
 from .config import Settings
+from .routers.debt_credit import router as debt_credit_router
 from .routers.health import BOT_COMMANDS, router
 from .services.api_client import BackendApiClient
 
@@ -14,6 +15,7 @@ def create_dispatcher(api: BackendApiClient) -> Dispatcher:
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher["api"] = api
     dispatcher.include_router(router)
+    dispatcher.include_router(debt_credit_router)
     return dispatcher
 
 

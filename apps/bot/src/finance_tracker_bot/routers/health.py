@@ -29,6 +29,8 @@ BOT_COMMANDS = [
     BotCommand(command="help", description="Show available commands"),
     BotCommand(command="income", description="Record income"),
     BotCommand(command="expense", description="Record an expense"),
+    BotCommand(command="debt", description="Manage money you owe"),
+    BotCommand(command="credit", description="Manage money owed to you"),
     BotCommand(command="cancel", description="Cancel the current entry"),
     BotCommand(command="today", description="Today's transactions"),
     BotCommand(command="l7", description="Transactions from last 7 days"),
@@ -140,8 +142,8 @@ async def help_command(message: Message) -> None:
     await message.answer(
         "Spud Finance Tracker commands:\n\n"
         f"{command_list}\n\n"
-        "Use /income or /expense to enter a transaction. You will review it before it is saved. "
-        "Use /cancel to discard an unfinished entry. "
+        "Use /income, /expense, /debt, or /credit to manage your finances. "
+        "Review each operation before it is saved. Use /cancel to discard an unfinished entry. "
         "Your Telegram account must first be linked to your web account. "
         "Do not send passwords or payment credentials here."
     )
@@ -238,7 +240,7 @@ async def cancel_transaction(message: Message, state: FSMContext) -> None:
         await message.answer("There is no transaction to cancel.")
         return
     await state.clear()
-    await message.answer("Transaction cancelled. Nothing was saved.")
+    await message.answer("Operation cancelled. Nothing was saved.")
 
 
 @router.message(TransactionFlow.amount, F.text)
