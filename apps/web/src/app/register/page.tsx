@@ -1,5 +1,5 @@
-import { AuthForm } from "@/components/auth/auth-form";
+import { EmailOtpAuthForm } from "@/components/auth/email-otp-auth-form";
 
 export default function RegisterPage() {
-  return <AuthForm mode="signup" />;
+  return <EmailOtpAuthForm mode="register" />;
 }

@@ -1,6 +1,6 @@
 # Finance Tracker
 
-Finance Tracker is a pnpm monorepo containing a Next.js web application, a Python Telegram bot, shared TypeScript contracts, and Supabase migrations.
+Finance Tracker is a pnpm monorepo containing a Next.js web application, the existing Python Telegram bot, an isolated JavaScript Telegram Serverless foundation, shared TypeScript contracts, and Supabase migrations.
 
 > **Before public financial use:** local web and bot checks do not verify your hosted Supabase project or Vercel secrets. Telegram pairing and finance commands require migration `20261201001000` plus matching server-only Vercel variables and hosted end-to-end testing. See the [development and deployment guide](docs/30-development-and-deployment-guide.md) and [production launch checklist](docs/31-production-launch-checklist.md).
 
@@ -51,5 +51,6 @@ pnpm exec supabase config validate
 
 - Frontend lint, TypeScript check, and Next.js production build pass locally.
 - Supabase migrations are present; no hosted development or production project is linked.
+- The Telegram Serverless app at `apps/telegram-serverless` now has a Mini App-based registration flow and server-side Supabase Auth integration, but requires hosted public config, hosted SMTP, and a session-storage security review before use. The existing Python polling bot remains intact. See its [project and deployment guide](apps/telegram-serverless/README.md).
 - Telegram pairing, signed `/Debt` and `/Income` commands, and `/Today`, `/L7`, and `/L30` summaries require migration `20261201001000` plus matching server-only Vercel secrets. `/Debt` is recorded as an expense; true debt/loan balances and bot transfers are unsupported.
 - No production deployment has been performed or approved.

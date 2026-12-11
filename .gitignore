@@ -3,6 +3,7 @@
 !.env.example
 **/.env*
 !**/.env.example
+**/.tgcloud/
 
 # JavaScript / Next.js
 node_modules/

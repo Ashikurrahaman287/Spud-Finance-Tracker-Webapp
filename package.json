@@ -10,6 +10,9 @@
     "lint": "pnpm --filter @finance-tracker/web lint",
     "typecheck": "pnpm --filter @finance-tracker/web typecheck",
     "build": "pnpm --filter @finance-tracker/web build",
+    "telegram:test": "pnpm --filter @finance-tracker/telegram-serverless test",
+    "telegram:status": "pnpm --filter @finance-tracker/telegram-serverless status",
+    "telegram:deploy": "pnpm --filter @finance-tracker/telegram-serverless deploy",
     "format": "prettier --write ."
   },
   "devDependencies": {
