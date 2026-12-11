@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/ui/primitives";
 import { TransactionManager } from "@/components/transactions/transaction-manager";
 import { TransactionHistory } from "@/components/transactions/transaction-history";
-import { formatMinorAmount } from "@/lib/finance/format-money";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default async function TransactionsPage() {

@@ -20,7 +20,7 @@ test('/start sends the welcome message to the incoming chat', async () => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].chat_id, 42);
   assert.match(sent[0].text, /^Welcome to Spud Finance Tracker\./);
-  assert.match(sent[0].text, /do not send passwords or financial details/);
+  assert.match(sent[0].text, /do not send verification codes or financial details/);
 });
 
 test('unknown commands receive a helpful response', async () => {

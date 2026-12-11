@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { formatMinorAmount } from "@/lib/finance/format-money";
 
@@ -97,11 +97,11 @@ export function DebtCreditManager({ recordType, workspaceId, currency, timezone 
   const [editDescription, setEditDescription] = useState("");
   const [editDueOn, setEditDueOn] = useState("");
 
-  async function loadRecords() {
+  const loadRecords = useCallback(async (searchTerm = "") => {
     setLoading(true);
     setError("");
     const params = new URLSearchParams({ type: recordType, all: String(showAll) });
-    if (search.trim()) params.set("search", search.trim());
+    if (searchTerm.trim()) params.set("search", searchTerm.trim());
     try {
       const data = await responseData(await fetch(`/api/v1/debt-credit?${params}`, { cache: "no-store" }));
       if (!data || !Array.isArray(data.records)) {
@@ -114,9 +114,12 @@ export function DebtCreditManager({ recordType, workspaceId, currency, timezone 
     } finally {
       setLoading(false);
     }
-  }
+  }, [recordType, showAll]);
 
-  useEffect(() => { void loadRecords(); }, [recordType, showAll]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadRecords(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadRecords]);
 
   async function openDetails(record: Obligation) {
     setPending(true);
@@ -180,7 +183,7 @@ export function DebtCreditManager({ recordType, workspaceId, currency, timezone 
       setPrincipal("");
       setDescription("");
       setDueOn("");
-      await loadRecords();
+      await loadRecords(search);
       router.refresh();
     } catch {
       setError("Record could not be created. Check your connection and try again.");
@@ -237,7 +240,7 @@ export function DebtCreditManager({ recordType, workspaceId, currency, timezone 
       setSettlePrincipal("");
       setInterest("0");
       setFees("0");
-      await loadRecords();
+      await loadRecords(search);
       if (selectedRecord?.id === settlement.id) await openDetails({ ...settlement, outstanding_minor: Number(data.balance_minor) });
       router.refresh();
     } catch {
@@ -279,7 +282,7 @@ export function DebtCreditManager({ recordType, workspaceId, currency, timezone 
       }
       setEditing(null);
       setNotice("Record details updated.");
-      await loadRecords();
+      await loadRecords(search);
       router.refresh();
     } catch {
       setError("Record details could not be updated. Check your connection and try again.");
@@ -298,7 +301,7 @@ export function DebtCreditManager({ recordType, workspaceId, currency, timezone 
           <button type="button" className={!showAll ? "is-selected" : ""} aria-pressed={!showAll} onClick={() => setShowAll(false)}>Outstanding</button>
           <button type="button" className={showAll ? "is-selected" : ""} aria-pressed={showAll} onClick={() => setShowAll(true)}>All records</button>
         </div>
-        <form className="obligation-search" onSubmit={(event) => { event.preventDefault(); void loadRecords(); }}>
+        <form className="obligation-search" onSubmit={(event) => { event.preventDefault(); void loadRecords(search); }}>
           <label className="auth-field"><span>Search person</span><input value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /></label>
           <button className="ui-button ui-button--outline" type="submit" disabled={loading}>Search</button>
         </form>
