@@ -43,6 +43,8 @@ DECLARE
   v_categories jsonb;
   v_summary jsonb;
   v_transaction_id uuid;
+  v_income_transaction_id uuid;
+  v_income_result jsonb;
   v_workspace_id uuid := '92000000-0000-0000-0000-000000000001';
   v_unlinked_rejected boolean := false;
   v_other_summary jsonb;
@@ -113,6 +115,26 @@ BEGIN
     RAISE EXCEPTION 'Telegram transaction category was not recorded in the ledger';
   END IF;
 
+  v_categories := public.bot_get_transaction_categories(v_telegram_user_id, 'income');
+  IF NOT v_categories->'categories' @> '["Salary"]'::jsonb THEN
+    RAISE EXCEPTION 'Default income categories were not returned';
+  END IF;
+
+  v_income_result := public.bot_post_income_expense(
+    v_telegram_user_id, 'income', 5000, 'Salary', 'Monthly pay',
+    timezone('Asia/Dhaka', now())::date, 'tg:9100000001:income-1'
+  );
+  v_income_transaction_id := (v_income_result->>'transaction_id')::uuid;
+  IF (v_income_result->>'amount_minor')::bigint <> 500000
+     OR v_income_result->>'duplicate' <> 'false'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.account_entries
+       WHERE transaction_id = v_income_transaction_id
+         AND account_id = v_account_id AND amount_minor = 500000 AND currency_code = 'BDT'
+     ) THEN
+    RAISE EXCEPTION 'Telegram income did not create its expected transaction and ledger entry';
+  END IF;
+
   BEGIN
     PERFORM public.bot_post_income_expense(
       v_telegram_user_id, 'expense', 250, 'Salary', 'Wrong type',
@@ -172,10 +194,18 @@ BEGIN
 
   v_summary := public.bot_get_financial_summary(v_telegram_user_id, 'today');
   IF v_summary->>'period' <> 'today'
-     OR jsonb_array_length(v_summary->'totals') <> 1
-     OR v_summary->'totals'->0->>'transaction_type' <> 'expense'
-     OR (v_summary->'totals'->0->>'amount_minor')::bigint <> 25000 THEN
-    RAISE EXCEPTION 'Today summary did not include the Telegram expense';
+     OR jsonb_array_length(v_summary->'totals') <> 2
+     OR NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_summary->'totals') AS total
+       WHERE total->>'transaction_type' = 'expense'
+         AND (total->>'amount_minor')::bigint = 25000
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_summary->'totals') AS total
+       WHERE total->>'transaction_type' = 'income'
+         AND (total->>'amount_minor')::bigint = 500000
+     ) THEN
+    RAISE EXCEPTION 'Today summary did not include both Telegram transactions';
   END IF;
 END;
 $$;

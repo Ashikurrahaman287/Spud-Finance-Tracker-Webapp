@@ -2,16 +2,16 @@
 
 ## Implemented Foundation
 
-The bot has typed environment validation, async httpx, aiogram dispatch, Docker startup, non-root UID, long-polling entry point, and secret-excluding build context. It has no direct database access and no account/financial handlers.
+The bot has typed environment validation, async httpx, aiogram dispatch, Docker startup, non-root UID, long-polling entry point, and secret-excluding build context. It uses a signed, nonce-protected internal API and has no direct database access or Supabase key. Income/expense drafts use in-memory FSM state, explicit confirmation/cancellation, a 20-minute expiry, and a stable backend idempotency key.
 
-## Missing Security Prerequisites
+## Remaining Security Work
 
-Task21 remains blocked until bot update deduplication, internal HMAC signing/replay protection, durable pending-state handling, backend rate limiting, and operator health credentials are implemented. The existing `bot_updates` schema provides durable update uniqueness but no bot-side claim/confirmation flow is yet implemented.
+The current gateway authenticates the bot service with HMAC and resolves Telegram pairing to a Supabase profile/workspace before invoking restricted `SECURITY DEFINER` RPCs. It does not carry an end-user Supabase JWT, so JWT-only delegation still needs a dedicated token-exchange design. The bot FSM is memory-only: interrupted drafts are discarded on process restart. Backend rate limiting and operator health credentials remain separate work.
 
 ## Reliability Rules
 
-One poller only, graceful shutdown, bounded HTTP timeouts, no blind financial retries, and backend idempotency are mandatory. Docker logs must remain stdout/stderr and redact secrets and financial payloads.
+One poller only, graceful shutdown, bounded HTTP timeouts, no unkeyed financial retries, and backend idempotency are mandatory. Docker logs must remain stdout/stderr and redact secrets and financial payloads. Database transactions use the existing workspace-scoped RLS model; the bot RPCs remain executable only by `service_role` and resolve the linked Telegram user server-side.
 
 ## Verification
 
-Python syntax and Docker image build pass. Runtime pytest remains unavailable in the Windows host `.venv` until dev dependencies are resolved by the project's uv toolchain; no real bot token was used.
+The bot pytest suite and rollback-wrapped local SQL checks pass. No real bot token or financial accounts were used for this implementation.
