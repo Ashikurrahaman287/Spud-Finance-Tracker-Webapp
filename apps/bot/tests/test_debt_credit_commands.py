@@ -46,8 +46,8 @@ def _callback(**values: object) -> SimpleNamespace:
     return SimpleNamespace(message=None, answer=AsyncMock(), **values)
 
 
-@pytest.mark.parametrize(("record_type", "expected_name"), [("debt", "borrowed"), ("credit", "lent")])
-def test_create_debt_or_credit_through_confirmation(record_type: str, expected_name: str) -> None:
+@pytest.mark.parametrize("record_type", ["debt", "credit"])
+def test_create_debt_or_credit_through_confirmation(record_type: str) -> None:
     async def run_test() -> None:
         state = await _state(
             {
@@ -84,7 +84,6 @@ def test_create_debt_or_credit_through_confirmation(record_type: str, expected_n
             draft_id="4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
         )
         assert await state.get_state() is None
-        assert expected_name in record_type
 
     asyncio.run(run_test())
 

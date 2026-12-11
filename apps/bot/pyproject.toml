@@ -7,6 +7,7 @@ dependencies = [
     "aiogram>=3.25,<4",
     "httpx>=0.28,<1",
     "pydantic-settings>=2.12,<3",
+    "tzdata>=2025.2,<2027",
 ]
 
 [dependency-groups]
