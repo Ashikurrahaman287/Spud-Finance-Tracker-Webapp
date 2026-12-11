@@ -31,7 +31,7 @@ The Dockerfile is based on Python 3.14 slim, installs frozen dependencies throug
 
 ## Safety
 
-`/start` does not create accounts. `/link <code>` consumes a short-lived, one-use code generated from the signed-in website Settings page. `/Debt` (expense shortcut) and `/Income` post through service-only database RPCs; `/Today`, `/L7`, and `/L30` show linked-user summaries. These require migration `20261201001000` and matching Vercel server-only secrets. Debt/loan balances, bot transfers, and account creation remain unsupported. Bot commands are restricted to private chats for linking and finance operations.
+`/start` does not create accounts. `/link <code>` consumes a short-lived, one-use code generated from the signed-in website Settings page. `/debt` and `/credit` manage principal balances through separate debt/credit records and balanced transfer entries; repayments/collections keep principal out of income and expenses, while interest and fees post as separate income/expense transactions. `/income`, `/expense`, `/Today`, `/L7`, and `/L30` remain available. Debt/credit commands require migration `20261211000300_debt_credit_management.sql` as well as the existing bot operations and transaction category/date migrations. Bot transfers and account creation remain unsupported. Bot commands are restricted to private chats for linking and finance operations.
 
 ## Verification
 

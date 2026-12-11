@@ -18,7 +18,7 @@ Telegram <──long polling── Docker bot on your laptop ──HTTPS──> 
 - Vercel hosts the Next.js frontend and its Route Handlers.
 - Supabase is a separately provisioned service. Development and production must use separate projects and credentials.
 - Docker Compose runs only the bot. It does not host Next.js, PostgreSQL, or Supabase.
-- Bot pairing and finance commands use signed internal Vercel APIs; they require the newest migration and matching secrets. `/Debt` is an expense shortcut, not a loan/debt ledger.
+- Bot pairing and finance commands use signed internal Vercel APIs; they require the applicable additive migrations and matching server-only secrets. `/debt` and `/credit` track principal separately from income and expenses.
 - `GET /api/v1/health` currently reports web-process status only. It does not verify Supabase connectivity or prove the bot's internal API authentication works.
 
 ## 2. Prerequisites
@@ -238,7 +238,7 @@ Do not assume that a clean local reset proves a hosted database is empty or comp
 
 ### Important capability and security limitation
 
-After applying migration `20261201001000_telegram_bot_operations.sql` and configuring server-only Vercel secrets, the bot can link an existing signed-in web account, record income/expense commands, and show today's/7-day/30-day summaries. Bot transfers and account creation are not supported. `/Debt` is recorded as an expense (not a debt or loan balance).
+After applying the bot operations, transaction category/date, and debt/credit migrations and configuring server-only Vercel secrets, the bot can link an existing signed-in web account, record income/expenses, manage debt/credit balances, and show today's/7-day/30-day summaries. Debt and credit principal are transfers; interest and fees are separate income/expense transactions. Bot transfers between user accounts and account creation are not supported.
 
 Therefore:
 
@@ -270,7 +270,7 @@ REQUEST_TIMEOUT_SECONDS=10
 
 Before enabling bot writes, apply migration `20261201001000_telegram_bot_operations.sql` to the same Supabase project, set the two server-only Vercel variables above, and redeploy. In the signed-in website Settings page, generate a one-time Telegram pairing code, then send `/link <code>` to the bot in a private chat. A linked account needs one active writable workspace and exactly one active account in its preferred currency for writes.
 
-Commands: `/Debt 250 Lunch` records an expense; `/Income 5000 Salary` records income; `/Today`, `/L7`, and `/L30` show summaries. The bot doesn't implement debt/loan balances, transfer commands, or account creation. Run `uv run --project apps/bot --group dev pytest apps/bot/tests` to validate parser helpers when uv is installed.
+Commands: `/income` and `/expense` open confirmed transaction flows; `/debt` and `/credit` open principal balance management; `/Today`, `/L7`, and `/L30` show summaries. Debt/credit principal does not inflate income or expenses. The bot doesn't implement user-account transfers or account creation. Run `uv run --project apps/bot --group dev pytest apps/bot/tests` for bot tests.
 
 ### Build and start
 
@@ -359,7 +359,7 @@ Never commit `.env`, `.env.local`, or `apps/bot/.env`. The checked-in `.env.exam
 | Bot requests return not configured              | Configure `SUPABASE_SECRET_KEY` and matching `BOT_INTERNAL_API_SECRET` as Vercel server environment variables, apply the new migration, then redeploy.              |
 | Bot exits/restarts                              | Inspect `docker compose logs --tail 100 bot`; validate the test token and URL. Avoid printing environment variables.                                                |
 | Bot transaction is rejected                     | Pair the Telegram account, complete workspace setup, and ensure exactly one active financial account uses the preferred currency.                                   |
-| `/Debt` appears under expenses                  | Expected: `/Debt` is currently an expense shortcut and does not maintain loan/debt balances.                                                                        |
+| Debt principal appears in income/expense totals | Debt/credit principal should be transfer entries; only interest and fees are income/expense transactions. Verify that migration `20261211000300` is applied.         |
 | `/api/v1/health` is green but data access fails | Health checks only the Next.js process. Verify Vercel runtime logs, Supabase project/keys, Auth redirect settings, migrations, and RLS separately.                  |
 
 ## 11. Production go/no-go checklist

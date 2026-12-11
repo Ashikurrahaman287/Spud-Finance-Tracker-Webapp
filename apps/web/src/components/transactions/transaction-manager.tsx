@@ -180,7 +180,7 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
       </div>
       {transactionType === "expense" && (
         <p className="transaction-form-note">
-          Telegram&apos;s /Debt command is recorded as an expense; loan and debt balances are not supported.
+          Telegram debt and credit principal is tracked separately from income and expenses; interest and fees are recorded separately.
         </p>
       )}
       {accounts.length === 0 ? (

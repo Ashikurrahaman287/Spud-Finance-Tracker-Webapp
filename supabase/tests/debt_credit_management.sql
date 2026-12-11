@@ -133,6 +133,19 @@ BEGIN
     RAISE EXCEPTION 'Duplicate repayment created a second event';
   END IF;
 
+  v_unexpected_success := false;
+  BEGIN
+    PERFORM public.bot_settle_debt_credit(
+      v_telegram_user_id, v_debt_id, 600.01, 0, 0, v_today,
+      'a0000000-0000-4000-8000-000000000012'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    v_unexpected_success := true;
+  END;
+  IF NOT v_unexpected_success THEN
+    RAISE EXCEPTION 'Repayment above the outstanding principal was accepted';
+  END IF;
+
   v_result := public.bot_settle_debt_credit(
     v_telegram_user_id, v_debt_id, 600, 0, 0, v_today,
     'a0000000-0000-4000-8000-000000000004'
@@ -191,6 +204,11 @@ BEGIN
   v_list := public.bot_get_debt_credit(v_telegram_user_id, 'debt', NULL, false);
   IF jsonb_array_length(v_list->'records') <> 0 THEN
     RAISE EXCEPTION 'Settled debt remained in the outstanding list';
+  END IF;
+  v_list := public.bot_get_debt_credit(v_telegram_user_id, 'debt', v_debt_id, true);
+  IF jsonb_array_length(v_list->'events') <> 3
+     OR v_list->'record'->>'status' <> 'settled' THEN
+    RAISE EXCEPTION 'Individual debt history or settled detail is unavailable';
   END IF;
   v_list := public.bot_get_debt_credit(v_other_telegram_user_id, 'debt', NULL, false);
   IF jsonb_array_length(v_list->'records') <> 0 THEN

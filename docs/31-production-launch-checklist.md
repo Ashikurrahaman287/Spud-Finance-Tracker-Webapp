@@ -8,7 +8,7 @@ This is the ordered operator checklist for moving Finance Tracker toward product
 
 - **Public preview/demo:** You may deploy the current frontend to a Vercel Preview URL for evaluation, with clear notice that it is a demo and must not be used for real financial records. Do not invite users to enter sensitive data.
 - **Public financial service:** Do not open it to the public until every mandatory gate in this checklist is complete. Supabase login by itself is not sufficient.
-- **Telegram bot:** Pairing, signed commands, income/expense logging, and summaries are available after applying the bot operations migration and setting server-only secrets. Debt is treated as an expense. Bot transfers, account creation, and loan/debt balances are not implemented.
+- **Telegram bot:** Pairing, signed commands, income/expense logging, debt/credit balances, and summaries require the corresponding migrations and server-only secrets. Debt/credit principal is kept out of income/expense totals. Bot user-account transfers and account creation are not implemented; hosted authorization and financial flows remain unverified.
 
 ## Phase A — Confirm the target and protect credentials
 
