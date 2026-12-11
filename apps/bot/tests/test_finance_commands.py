@@ -22,6 +22,8 @@ from finance_tracker_bot.routers.health import (
     income,
     transaction_amount,
     transaction_category,
+    transaction_date,
+    transaction_description,
 )
 from finance_tracker_bot.services.api_client import BackendApiError
 from finance_tracker_bot.__main__ import (
@@ -85,8 +87,6 @@ def test_confirm_successful_income_and_expense(transaction_type: str, category: 
         await transaction_description(description_message, state)
 
         date_message = SimpleNamespace(text="2026-12-11", answer=AsyncMock())
-        from finance_tracker_bot.routers.health import transaction_date
-
         await transaction_date(date_message, state)
 
         api = SimpleNamespace(
