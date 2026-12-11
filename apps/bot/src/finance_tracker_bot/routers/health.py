@@ -72,10 +72,18 @@ def _parse_transaction_amount(raw: str) -> str | None:
     return format(amount, "f")
 
 
-def _parse_transaction_date(raw: str) -> date | None:
+def _today(timezone_name: str) -> date:
+    try:
+        zone = ZoneInfo(timezone_name)
+    except (ValueError, TypeError):
+        zone = ZoneInfo("UTC")
+    return datetime.now(timezone.utc).astimezone(zone).date()
+
+
+def _parse_transaction_date(raw: str, timezone_name: str = "UTC") -> date | None:
     value = raw.strip().lower()
     if value == "today":
-        return datetime.now(timezone.utc).date()
+        return _today(timezone_name)
     try:
         parsed = date.fromisoformat(value)
     except ValueError:
@@ -325,7 +333,8 @@ async def _show_transaction_confirmation(message: Message, state: FSMContext, tr
 
 @router.message(TransactionFlow.transaction_date, F.text)
 async def transaction_date(message: Message, state: FSMContext) -> None:
-    parsed = _parse_transaction_date(message.text or "")
+    data = await state.get_data()
+    parsed = _parse_transaction_date(message.text or "", str(data.get("timezone", "UTC")))
     if parsed is None:
         await message.answer("That date is invalid. Use YYYY-MM-DD, for example 2026-12-11.")
         return
@@ -336,7 +345,12 @@ async def transaction_date(message: Message, state: FSMContext) -> None:
 async def transaction_today(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
     if isinstance(callback.message, Message):
-        await _show_transaction_confirmation(callback.message, state, datetime.now(timezone.utc).date())
+        data = await state.get_data()
+        await _show_transaction_confirmation(
+            callback.message,
+            state,
+            _today(str(data.get("timezone", "UTC"))),
+        )
 
 
 @router.callback_query(TransactionFlow.confirmation, F.data == "tx:cancel")
