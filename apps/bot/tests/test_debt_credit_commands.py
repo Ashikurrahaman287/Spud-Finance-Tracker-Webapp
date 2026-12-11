@@ -89,14 +89,10 @@ def test_create_debt_or_credit_through_confirmation(record_type: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("record_type", "expected_action", "expected_amount_label"),
-    [("debt", "repay", "paid"), ("credit", "collect", "received")],
+    "record_type",
+    ["debt", "credit"],
 )
-def test_partial_repayment_or_collection_keeps_interest_and_fees_separate(
-    record_type: str,
-    expected_action: str,
-    expected_amount_label: str,
-) -> None:
+def test_partial_repayment_or_collection_keeps_interest_and_fees_separate(record_type: str) -> None:
     async def run_test() -> None:
         state = await _state(
             {
@@ -151,8 +147,6 @@ def test_partial_repayment_or_collection_keeps_interest_and_fees_separate(
             draft_id="4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
         )
         assert await state.get_state() is None
-        assert expected_action in {"repay", "collect"}
-        assert expected_amount_label in {"paid", "received"}
 
     asyncio.run(run_test())
 
