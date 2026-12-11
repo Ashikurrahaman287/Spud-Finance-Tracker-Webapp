@@ -21,14 +21,14 @@ export default async function ProtectedLayout({ children }: Readonly<{ children:
   const profileSupabase = await createSupabaseServerClient();
   const { data: profile } = await profileSupabase
     .from("profiles")
-    .select("full_name")
+    .select("full_name,display_name")
     .eq("id", data.claims.sub)
     .maybeSingle();
 
   return (
     <AppShell
       title="Finance workspace"
-      displayName={profile?.full_name?.trim() || "Finance Tracker user"}
+      displayName={profile?.display_name?.trim() || profile?.full_name?.trim() || "Finance Tracker user"}
     >
       {children}
     </AppShell>

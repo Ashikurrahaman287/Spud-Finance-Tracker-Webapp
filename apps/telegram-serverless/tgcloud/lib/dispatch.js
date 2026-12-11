@@ -1,11 +1,11 @@
 const COMMAND_PATTERN = /^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i;
 
 const START_REPLY =
-  'Welcome to Spud Finance Tracker. This Telegram bot is being set up. Account linking and financial commands are not available yet. For your privacy, do not send passwords or financial details.';
+  'Welcome to Spud Finance Tracker. Use /register or /login for email-code access. For your privacy, do not send verification codes or financial details in chat.';
 const UNKNOWN_COMMAND_REPLY =
   "I don't recognize that command. Send /start for information.";
 const MESSAGE_REPLY =
-  'Thanks for your message. This bot is being set up and does not store messages. For your privacy, do not send passwords or financial details. Send /start for information.';
+  'Thanks for your message. This bot does not store messages. For your privacy, do not send verification codes or financial details in chat. Send /start for information.';
 
 export function parseCommand(text) {
   if (typeof text !== 'string') return null;
@@ -19,13 +19,13 @@ export async function dispatchMessage(message, sendMessage, options = {}) {
   const command = parseCommand(message.text);
   let response = { chat_id: chatId };
 
-  if (command === 'register') {
+  if (command === 'register' || command === 'login') {
     if (message.chat.type !== 'private') {
       response.text =
         'For your privacy, start a private chat with this bot to register.';
     } else if (typeof options.miniAppUrl === 'string') {
       response.text =
-        'Open the secure registration form in Telegram. Do not send passwords or verification codes in chat.';
+        'Open the secure email-code form in Telegram. Do not send verification codes in chat.';
       response.reply_markup = {
         inline_keyboard: [
           [
@@ -38,7 +38,7 @@ export async function dispatchMessage(message, sendMessage, options = {}) {
       };
     } else {
       response.text =
-        'Secure registration is not configured yet. Please try again later.';
+        'Secure email-code authentication is not configured yet. Please try again later.';
     }
   } else if (command === 'cancel') {
     if (
@@ -50,9 +50,9 @@ export async function dispatchMessage(message, sendMessage, options = {}) {
     } else {
       response.text = 'Use /cancel in a private chat with this bot.';
     }
-  } else if (command === 'login') {
+  } else if (command === 'logout') {
     response.text =
-      'Telegram login is not available yet. Use the existing website login; Telegram login is planned for the next task.';
+      'Telegram does not retain an authentication session yet. Use the webapp sign-out control; persistent Telegram login is disabled pending a secure session store.';
   } else {
     response.text =
       command === 'start'

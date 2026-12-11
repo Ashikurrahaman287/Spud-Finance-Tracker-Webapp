@@ -1,8 +1,4 @@
-import {
-  isStrongPassword,
-  isValidOtp,
-  normalizeEmail,
-} from './supabase-auth.js';
+import { isValidOtp, normalizeEmail } from './supabase-auth.js';
 
 const REGISTRATION_TTL_SECONDS = 3600;
 const RATE_WINDOW_SECONDS = 3600;
@@ -13,9 +9,7 @@ const MAX_OTP_ATTEMPTS_PER_WINDOW = 5;
 export function createRegistrationService({
   auth,
   pendingStore,
-  sessionStore,
   identityStore,
-  sessionService,
   allowAttempt,
   acquireRegistration,
   releaseRegistration,
@@ -27,13 +21,6 @@ export function createRegistrationService({
 
     const email = normalizeEmail(input?.email);
     if (!email) return { status: 'invalid_email' };
-    if (!isStrongPassword(input?.password)) return { status: 'weak_password' };
-
-    const link = await identityStore.get(telegramUserId);
-    if (link) return { status: 'login_required' };
-
-    const currentSession = await sessionService.resolve(telegramUserId);
-    if (currentSession.authenticated) return { status: 'already_registered' };
 
     const pending = await pendingStore.get(telegramUserId);
     if (pending && pending.expiresAt > nowSeconds()) {
@@ -68,7 +55,7 @@ export function createRegistrationService({
     const expiresAt = nowSeconds() + REGISTRATION_TTL_SECONDS;
     await pendingStore.save(telegramUserId, { email, expiresAt });
 
-    const result = await auth.signUp(email, input.password);
+    const result = await auth.requestEmailOtp(email);
     if (!result.ok) {
       await clearPending(telegramUserId);
       return result.error.kind === 'rate_limited'
@@ -93,7 +80,7 @@ export function createRegistrationService({
       return { status: 'rate_limited' };
     }
 
-    const result = await auth.resendSignup(pending.email);
+    const result = await auth.resendEmailOtp(pending.email);
     if (!result.ok) {
       return result.error.kind === 'rate_limited'
         ? { status: 'rate_limited' }
@@ -117,7 +104,7 @@ export function createRegistrationService({
       return { status: 'rate_limited' };
     }
 
-    const result = await auth.verifySignup(pending.email, input.code.trim());
+    const result = await auth.verifyEmailOtp(pending.email, input.code.trim());
     if (!result.ok) {
       if (result.error.kind === 'invalid_code')
         return { status: 'invalid_or_expired_code' };
@@ -126,37 +113,35 @@ export function createRegistrationService({
       return { status: 'unavailable' };
     }
 
-    const session = sessionFromAuthResponse(
-      telegramUserId,
-      result.data,
-      nowSeconds(),
-    );
-    if (!session) return { status: 'unavailable' };
+    const verifiedIdentity = identityFromAuthResponse(result.data);
+    if (!verifiedIdentity) return { status: 'unavailable' };
 
     const existingLink = await identityStore.get(telegramUserId);
     if (
       existingLink &&
-      existingLink.supabaseUserId !== session.supabaseUserId
+      existingLink.supabaseUserId !== verifiedIdentity.supabaseUserId
     ) {
+      await auth.signOut(verifiedIdentity.accessToken);
       await clearPending(telegramUserId);
       return { status: 'login_required' };
     }
 
     const linked = await identityStore.link(
       telegramUserId,
-      session.supabaseUserId,
+      verifiedIdentity.supabaseUserId,
     );
     if (!linked) {
+      await auth.signOut(verifiedIdentity.accessToken);
       await clearPending(telegramUserId);
       return { status: 'login_required' };
     }
 
-    await sessionStore.save(telegramUserId, session);
+    const profile = await auth.ensureProfile(verifiedIdentity.accessToken);
+    const signOut = await auth.signOut(verifiedIdentity.accessToken);
     await clearPending(telegramUserId);
-
-    const profile = await auth.ensureProfile(session.accessToken);
+    if (!signOut.ok) return { status: 'session_revocation_pending' };
     return profile.ok
-      ? { status: 'registered' }
+      ? { status: 'identity_linked_session_disabled' }
       : { status: 'verified_profile_pending' };
   }
 
@@ -167,22 +152,11 @@ export function createRegistrationService({
     return { status: 'cancelled' };
   }
 
-  async function getSessionStatus(telegramUserId) {
+  async function logout(telegramUserId) {
     if (!isValidTelegramUserId(telegramUserId))
       return { status: 'invalid_request' };
-    const result = await sessionService.resolve(telegramUserId);
-    if (!result.authenticated) return { status: 'signed_out' };
-
-    const link = await identityStore.get(telegramUserId);
-    if (!link || link.supabaseUserId !== result.session.supabaseUserId) {
-      await sessionStore.delete(telegramUserId);
-      return { status: 'signed_out' };
-    }
-
-    const profile = await auth.ensureProfile(result.session.accessToken);
-    return profile.ok
-      ? { status: 'signed_in' }
-      : { status: 'profile_setup_pending' };
+    await clearPending(telegramUserId);
+    return { status: 'persistent_session_disabled' };
   }
 
   async function getActivePending(telegramUserId) {
@@ -201,37 +175,23 @@ export function createRegistrationService({
     await releaseRegistration(telegramUserId);
   }
 
-  return { begin, resend, verify, cancel, getSessionStatus };
+  return { begin, resend, verify, cancel, logout };
 }
 
-function sessionFromAuthResponse(telegramUserId, data, now) {
+function identityFromAuthResponse(data) {
   const userId = data?.user?.id;
   const accessToken = data?.access_token;
-  const refreshToken = data?.refresh_token;
-  const expiresAt = Number.isSafeInteger(data?.expires_at)
-    ? data.expires_at
-    : now + Number(data?.expires_in);
 
   if (
     typeof userId !== 'string' ||
     userId.length === 0 ||
     typeof accessToken !== 'string' ||
-    accessToken.length === 0 ||
-    typeof refreshToken !== 'string' ||
-    refreshToken.length === 0 ||
-    !Number.isSafeInteger(expiresAt) ||
-    expiresAt <= now
+    accessToken.length === 0
   ) {
     return null;
   }
 
-  return {
-    telegramUserId,
-    supabaseUserId: userId,
-    accessToken,
-    refreshToken,
-    expiresAt,
-  };
+  return { supabaseUserId: userId, accessToken };
 }
 
 function isValidTelegramUserId(value) {

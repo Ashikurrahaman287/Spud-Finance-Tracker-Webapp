@@ -2,7 +2,6 @@ import { db, fetch, kv } from 'sdk';
 import { eq } from 'sdk/db';
 
 import { createRegistrationService } from './registration-service.js';
-import { resolveTelegramSession } from './session.js';
 import { createSupabaseAuth } from './supabase-auth.js';
 import {
   hasSupabasePublicConfig,
@@ -10,7 +9,6 @@ import {
   SUPABASE_URL,
 } from './public-config.js';
 import {
-  telegramAuthSessions,
   telegramIdentityLinks,
   telegramPendingRegistrations,
 } from '../schema.js';
@@ -50,37 +48,6 @@ export function createAuthRuntime() {
     },
   };
 
-  const sessionStore = {
-    async get(telegramUserId) {
-      return db
-        .select()
-        .from(telegramAuthSessions)
-        .where(eq(telegramAuthSessions.telegramUserId, telegramUserId))
-        .get();
-    },
-    async save(telegramUserId, session) {
-      await db
-        .insert(telegramAuthSessions)
-        .values({ telegramUserId, ...session })
-        .onConflictDoUpdate({
-          target: telegramAuthSessions.telegramUserId,
-          set: {
-            supabaseUserId: session.supabaseUserId,
-            accessToken: session.accessToken,
-            refreshToken: session.refreshToken,
-            expiresAt: session.expiresAt,
-          },
-        })
-        .run();
-    },
-    async delete(telegramUserId) {
-      await db
-        .delete(telegramAuthSessions)
-        .where(eq(telegramAuthSessions.telegramUserId, telegramUserId))
-        .run();
-    },
-  };
-
   const identityStore = {
     async get(telegramUserId) {
       return db
@@ -105,22 +72,10 @@ export function createAuthRuntime() {
     },
   };
 
-  async function resolveSession(telegramUserId) {
-    return resolveTelegramSession({
-      telegramUserId,
-      readSession: (id) => sessionStore.get(id),
-      writeSession: (id, session) => sessionStore.save(id, session),
-      deleteSession: (id) => sessionStore.delete(id),
-      refreshSession: (refreshToken) => auth.refresh(refreshToken),
-    });
-  }
-
   const registration = createRegistrationService({
     auth,
     pendingStore,
-    sessionStore,
     identityStore,
-    sessionService: { resolve: resolveSession },
     allowAttempt: async (key, limit, ttl) =>
       (await kv.incr(`auth:${key}`, 1, { ttl })) <= limit,
     acquireRegistration: (telegramUserId, _email, ttl) =>
@@ -129,7 +84,7 @@ export function createAuthRuntime() {
       kv.delete(`auth:registration-lock:${telegramUserId}`),
   });
 
-  return { auth, identityStore, registration, resolveSession };
+  return { identityStore, registration };
 }
 
 export function telegramUserIdFromContext(context) {

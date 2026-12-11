@@ -6,7 +6,6 @@ const signupButton = document.querySelector('#signup-button');
 const verifyButton = document.querySelector('#verify-button');
 const resendButton = document.querySelector('#resend-button');
 const cancelButton = document.querySelector('#cancel-button');
-const retryProfileButton = document.querySelector('#retry-profile-button');
 let pendingEmail = '';
 
 function showStatus(message, isError = false) {
@@ -32,7 +31,6 @@ function setBusy(isBusy) {
     verifyButton,
     resendButton,
     cancelButton,
-    retryProfileButton,
   ]) {
     button.disabled = isBusy;
   }
@@ -42,22 +40,16 @@ function showVerification(email) {
   pendingEmail = email;
   signupForm.hidden = true;
   verifyForm.hidden = false;
-  document.querySelector('#password').value = '';
   document.querySelector('#code').focus();
   showStatus(
-    `If ${email} can be registered, check its inbox for a verification code. Existing accounts must use /login.`,
+    `If ${email} can register or sign in, check its inbox for a verification code.`,
   );
 }
 
-function showRegistered(profilePending = false) {
+function showIdentityLinked() {
   signupForm.hidden = true;
   verifyForm.hidden = true;
-  retryProfileButton.hidden = !profilePending;
-  showStatus(
-    profilePending
-      ? 'Your email is verified. Account setup is temporarily unavailable; retry shortly.'
-      : 'Your email is verified and your Telegram account is registered.',
-  );
+  showStatus('Your email is verified and your Telegram identity is associated. Persistent Telegram login remains disabled until session storage is approved. Use the webapp for authenticated account access.');
 }
 
 function showResult(result) {
@@ -68,22 +60,17 @@ function showResult(result) {
           document.querySelector('#email').value.trim().toLowerCase(),
       );
       break;
-    case 'registered':
-    case 'signed_in':
-      showRegistered(false);
+    case 'identity_linked_session_disabled':
+      showIdentityLinked();
       break;
     case 'verified_profile_pending':
-    case 'profile_setup_pending':
-      showRegistered(true);
+      showStatus('Your email is verified, but profile setup is unavailable. Try again later.', true);
+      break;
+    case 'session_revocation_pending':
+      showStatus('Your email is verified. Telegram session cleanup could not be confirmed; use the webapp and contact support before trying Telegram again.', true);
       break;
     case 'invalid_email':
       showStatus('Enter a valid email address.', true);
-      break;
-    case 'weak_password':
-      showStatus(
-        'Use at least 12 characters with upper- and lowercase letters, a number, and a symbol.',
-        true,
-      );
       break;
     case 'invalid_code':
     case 'invalid_or_expired_code':
@@ -105,13 +92,10 @@ function showResult(result) {
       );
       break;
     case 'login_required':
-      showStatus(
-        'This Telegram account is already associated. Use /login; Telegram login is not available yet.',
-        true,
-      );
+      showStatus('This Telegram identity is already associated with a different Supabase account. Contact support.', true);
       break;
-    case 'already_registered':
-      showRegistered(false);
+    case 'persistent_session_disabled':
+      showStatus('Telegram sessions are not persisted until secure token storage is approved.', true);
       break;
     case 'registration_in_progress':
       showStatus(
@@ -133,16 +117,10 @@ function showResult(result) {
 signupForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const email = document.querySelector('#email').value.trim().toLowerCase();
-  const password = document.querySelector('#password').value;
   if (!signupForm.reportValidity()) return;
 
   setBusy(true);
-  const result = await callEndpoint('registration', {
-    action: 'begin',
-    email,
-    password,
-  });
-  document.querySelector('#password').value = '';
+  const result = await callEndpoint('registration', { action: 'begin', email });
   setBusy(false);
   if (result?.status === 'verification_pending') pendingEmail = email;
   showResult(result);
@@ -181,7 +159,6 @@ cancelButton.addEventListener('click', async () => {
   const result = await callEndpoint('registration', { action: 'cancel' });
   pendingEmail = '';
   document.querySelector('#email').value = '';
-  document.querySelector('#password').value = '';
   document.querySelector('#code').value = '';
   signupForm.hidden = false;
   verifyForm.hidden = true;
@@ -194,15 +171,5 @@ cancelButton.addEventListener('click', async () => {
   );
 });
 
-retryProfileButton.addEventListener('click', async () => {
-  setBusy(true);
-  const result = await callEndpoint('session', {});
-  setBusy(false);
-  showResult(result);
-});
-
 webApp?.ready();
 webApp?.expand();
-callEndpoint('session', {}).then((result) => {
-  if (result?.status !== 'signed_out') showResult(result);
-});

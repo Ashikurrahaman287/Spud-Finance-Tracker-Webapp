@@ -36,6 +36,7 @@ const timezones = [
 
 type Props = {
   initialName: string;
+  initialDisplayName: string;
   initialCurrency: string;
   initialTimezone: string;
   initialLanguage: string;
@@ -45,6 +46,7 @@ type Props = {
 
 export function SettingsForm(props: Props) {
   const [name, setName] = useState(props.initialName);
+  const [displayName, setDisplayName] = useState(props.initialDisplayName);
   const [currency, setCurrency] = useState(props.initialCurrency);
   const [timezone, setTimezone] = useState(props.initialTimezone);
   const [language, setLanguage] = useState(props.initialLanguage);
@@ -120,7 +122,10 @@ export function SettingsForm(props: Props) {
       const [profileResult, settingsResult] = await Promise.all([
         supabase
           .from('profiles')
-          .update({ full_name: name.trim() })
+          .update({
+            full_name: name.trim(),
+            display_name: displayName.trim() || null,
+          })
           .eq('id', userId),
         supabase
           .from('user_settings')
@@ -188,6 +193,14 @@ export function SettingsForm(props: Props) {
             value={name}
             onChange={(event) => setName(event.target.value)}
             required
+          />
+        </label>
+        <label className="auth-field">
+          <span>Display name</span>
+          <input
+            maxLength={80}
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
           />
         </label>
         <label className="auth-field">

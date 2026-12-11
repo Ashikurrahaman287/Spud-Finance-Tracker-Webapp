@@ -1,13 +1,5 @@
 import { integer, table, text } from 'sdk/db';
 
-export const telegramAuthSessions = table('telegram_auth_sessions', {
-  telegramUserId: integer('telegram_user_id').primaryKey(),
-  supabaseUserId: text('supabase_user_id').notNull(),
-  accessToken: text('access_token').notNull(),
-  refreshToken: text('refresh_token').notNull(),
-  expiresAt: integer('expires_at').notNull(),
-});
-
 export const telegramPendingRegistrations = table(
   'telegram_pending_registrations',
   {

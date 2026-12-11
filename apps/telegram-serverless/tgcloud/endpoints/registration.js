@@ -15,7 +15,6 @@ export default async function (input, context) {
       case 'begin':
         return await runtime.registration.begin(telegramUserId, {
           email: input.email,
-          password: input.password,
         });
       case 'verify':
         return await runtime.registration.verify(telegramUserId, {
@@ -25,6 +24,8 @@ export default async function (input, context) {
         return await runtime.registration.resend(telegramUserId);
       case 'cancel':
         return await runtime.registration.cancel(telegramUserId);
+      case 'logout':
+        return await runtime.registration.logout(telegramUserId);
       default:
         return { status: 'invalid_request' };
     }

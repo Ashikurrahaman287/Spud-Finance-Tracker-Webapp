@@ -1,24 +1,12 @@
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_PATTERN = /^\d{6,12}$/;
 const AUTH_API = '/auth/v1';
-const VERIFY_SIGNUP_PATH = `${AUTH_API}/verify`;
+const VERIFY_EMAIL_PATH = `${AUTH_API}/verify`;
 
 export function normalizeEmail(value) {
   if (typeof value !== 'string') return null;
   const email = value.trim().toLowerCase();
   return email.length <= 254 && EMAIL_PATTERN.test(email) ? email : null;
-}
-
-export function isStrongPassword(value) {
-  return (
-    typeof value === 'string' &&
-    value.length >= 12 &&
-    value.length <= 128 &&
-    /[a-z]/.test(value) &&
-    /[A-Z]/.test(value) &&
-    /\d/.test(value) &&
-    /[^A-Za-z0-9]/.test(value)
-  );
 }
 
 export function isValidOtp(value) {
@@ -62,7 +50,7 @@ export function createSupabaseAuth({ url, publishableKey, fetcher }) {
         return { ok: false, error: { kind: 'rate_limited' } };
       }
       if (
-        path === VERIFY_SIGNUP_PATH &&
+        path === VERIFY_EMAIL_PATH &&
         (response.status === 400 || response.status === 422)
       ) {
         return { ok: false, error: { kind: 'invalid_code' } };
@@ -74,22 +62,20 @@ export function createSupabaseAuth({ url, publishableKey, fetcher }) {
   }
 
   return {
-    signUp(email, password) {
-      return post(`${AUTH_API}/signup`, { email, password });
+    requestEmailOtp(email) {
+      return post(`${AUTH_API}/otp`, { email, create_user: true });
     },
-    verifySignup(email, token) {
-      return post(VERIFY_SIGNUP_PATH, { email, token, type: 'signup' });
+    verifyEmailOtp(email, token) {
+      return post(VERIFY_EMAIL_PATH, { email, token, type: 'email' });
     },
-    resendSignup(email) {
-      return post(`${AUTH_API}/resend`, { email, type: 'signup' });
-    },
-    refresh(refreshToken) {
-      return post(`${AUTH_API}/token?grant_type=refresh_token`, {
-        refresh_token: refreshToken,
-      });
+    resendEmailOtp(email) {
+      return post(`${AUTH_API}/otp`, { email, create_user: true });
     },
     ensureProfile(accessToken) {
       return post('/rest/v1/rpc/ensure_authenticated_profile', {}, accessToken);
+    },
+    signOut(accessToken) {
+      return post(`${AUTH_API}/logout?scope=local`, {}, accessToken);
     },
   };
 }

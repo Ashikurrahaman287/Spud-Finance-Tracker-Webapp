@@ -10,33 +10,37 @@ function setup({
   now = 1000,
 } = {}) {
   const pending = new Map();
-  const sessions = new Map();
   const links = new Map(existingLink ? [[7, existingLink]] : []);
   const attempts = new Map();
   const calls = [];
   const lock = new Set();
   const auth = {
-    signUp: async (...args) => {
-      calls.push(['signUp', ...args]);
+    requestEmailOtp: async (...args) => {
+      calls.push(['requestEmailOtp', ...args]);
       return { ok: true, data: {} };
     },
-    verifySignup: async (...args) => {
-      calls.push(['verifySignup', ...args]);
+    verifyEmailOtp: async (...args) => {
+      calls.push(['verifyEmailOtp', ...args]);
       return {
         ok: true,
         data: {
           user: { id: 'supabase-7' },
           access_token: 'access-7',
-          refresh_token: 'refresh-7',
-          expires_in: 3600,
         },
       };
     },
-    resendSignup: async (...args) => {
-      calls.push(['resendSignup', ...args]);
+    resendEmailOtp: async (...args) => {
+      calls.push(['resendEmailOtp', ...args]);
       return { ok: true, data: {} };
     },
-    ensureProfile: async () => ({ ok: true, data: {} }),
+    ensureProfile: async (...args) => {
+      calls.push(['ensureProfile', ...args]);
+      return { ok: true, data: {} };
+    },
+    signOut: async (...args) => {
+      calls.push(['signOut', ...args]);
+      return { ok: true, data: {} };
+    },
     ...authOverrides,
   };
   const service = createRegistrationService({
@@ -46,10 +50,6 @@ function setup({
       save: async (id, value) => pending.set(id, value),
       delete: async (id) => pending.delete(id),
     },
-    sessionStore: {
-      save: async (id, value) => sessions.set(id, value),
-      delete: async (id) => sessions.delete(id),
-    },
     identityStore: {
       get: async (id) => links.get(id) ?? null,
       link: async (id, supabaseUserId) => {
@@ -58,12 +58,6 @@ function setup({
         links.set(id, { supabaseUserId });
         return true;
       },
-    },
-    sessionService: {
-      resolve: async (id) => ({
-        authenticated: sessions.has(id),
-        session: sessions.get(id),
-      }),
     },
     allowAttempt: async (key, limit) => {
       const count = (attempts.get(key) ?? 0) + 1;
@@ -82,7 +76,6 @@ function setup({
   return {
     service,
     pending,
-    sessions,
     links,
     calls,
     lock,
@@ -94,10 +87,9 @@ function setup({
 
 const validInput = {
   email: ' person@example.com ',
-  password: 'Strong-Passphrase9',
 };
 
-test('new signup creates a temporary pending state without persisting the password', async () => {
+test('email OTP request creates temporary pending state without password data', async () => {
   const state = setup();
   const result = await state.service.begin(7, validInput);
 
@@ -106,26 +98,15 @@ test('new signup creates a temporary pending state without persisting the passwo
     email: 'person@example.com',
     expiresAt: 4600,
   });
-  assert.equal(
-    JSON.stringify(state.pending.get(7)).includes(validInput.password),
-    false,
-  );
-  assert.deepEqual(state.calls[0], [
-    'signUp',
-    'person@example.com',
-    validInput.password,
-  ]);
+  assert.deepEqual(state.calls[0], ['requestEmailOtp', 'person@example.com']);
+  assert.equal(JSON.stringify(state.pending.get(7)).includes('password'), false);
 });
 
-test('invalid email and weak password never call Supabase', async () => {
+test('invalid email never calls Supabase', async () => {
   const state = setup();
   assert.deepEqual(
     await state.service.begin(7, { ...validInput, email: 'not-an-email' }),
     { status: 'invalid_email' },
-  );
-  assert.deepEqual(
-    await state.service.begin(7, { ...validInput, password: 'weak' }),
-    { status: 'weak_password' },
   );
   assert.equal(state.calls.length, 0);
 });
@@ -133,7 +114,7 @@ test('invalid email and weak password never call Supabase', async () => {
 test('existing-account signup response stays generic and does not inspect identity enumeration fields', async () => {
   const state = setup({
     authOverrides: {
-      signUp: async () => ({
+      requestEmailOtp: async () => ({
         ok: true,
         data: { user: { identities: [] }, session: null },
       }),
@@ -145,16 +126,16 @@ test('existing-account signup response stays generic and does not inspect identi
   });
 });
 
-test('repeated start for the same pending email does not create another signup', async () => {
+test('repeated start for the same pending email does not request another OTP', async () => {
   const state = setup();
   await state.service.begin(7, validInput);
   const result = await state.service.begin(7, validInput);
 
   assert.deepEqual(result, { status: 'verification_pending' });
-  assert.equal(state.calls.filter(([name]) => name === 'signUp').length, 1);
+  assert.equal(state.calls.filter(([name]) => name === 'requestEmailOtp').length, 1);
 });
 
-test('a different email cannot replace an active registration without cancelling it', async () => {
+test('a different email cannot replace an active OTP request without cancelling it', async () => {
   const state = setup();
   await state.service.begin(7, validInput);
   const result = await state.service.begin(7, {
@@ -163,13 +144,13 @@ test('a different email cannot replace an active registration without cancelling
   });
 
   assert.deepEqual(result, { status: 'registration_in_progress' });
-  assert.equal(state.calls.filter(([name]) => name === 'signUp').length, 1);
+  assert.equal(state.calls.filter(([name]) => name === 'requestEmailOtp').length, 1);
 });
 
-test('invalid and expired OTPs share a generic response and do not persist a session', async () => {
+test('invalid and expired OTPs share a generic response and do not associate an identity', async () => {
   const state = setup({
     authOverrides: {
-      verifySignup: async () => ({
+      verifyEmailOtp: async () => ({
         ok: false,
         error: { kind: 'invalid_code' },
       }),
@@ -179,7 +160,7 @@ test('invalid and expired OTPs share a generic response and do not persist a ses
   assert.deepEqual(await state.service.verify(7, { code: '123456' }), {
     status: 'invalid_or_expired_code',
   });
-  assert.equal(state.sessions.has(7), false);
+  assert.equal(state.links.has(7), false);
 
   state.setNow(5000);
   assert.deepEqual(await state.service.verify(7, { code: '123456' }), {
@@ -188,32 +169,36 @@ test('invalid and expired OTPs share a generic response and do not persist a ses
   assert.equal(state.pending.has(7), false);
 });
 
-test('valid OTP binds the Telegram identity, stores only session tokens, and ensures the profile', async () => {
+test('valid OTP binds the Telegram identity and closes its ephemeral session', async () => {
   const state = setup();
   await state.service.begin(7, validInput);
   const result = await state.service.verify(7, { code: '123456' });
 
-  assert.deepEqual(result, { status: 'registered' });
+  assert.deepEqual(result, { status: 'identity_linked_session_disabled' });
   assert.deepEqual(state.links.get(7), { supabaseUserId: 'supabase-7' });
-  assert.equal(state.sessions.get(7).refreshToken, 'refresh-7');
   assert.equal(state.pending.has(7), false);
-  assert.equal(
-    JSON.stringify(state.sessions.get(7)).includes(validInput.password),
-    false,
+  assert.deepEqual(
+    state.calls.filter(([name]) => name === 'ensureProfile'),
+    [['ensureProfile', 'access-7']],
   );
+  assert.deepEqual(
+    state.calls.filter(([name]) => name === 'signOut'),
+    [['signOut', 'access-7']],
+  );
+  assert.equal(JSON.stringify(state.pending).includes('access-7'), false);
 });
 
-test('resend uses the pending email and handles provider rate limits', async () => {
+test('resend requests a fresh OTP for the pending email and handles rate limits', async () => {
   const state = setup();
   await state.service.begin(7, validInput);
   assert.deepEqual(await state.service.resend(7), {
     status: 'verification_pending',
   });
-  assert.deepEqual(state.calls.at(-1), ['resendSignup', 'person@example.com']);
+  assert.deepEqual(state.calls.at(-1), ['resendEmailOtp', 'person@example.com']);
 
   const limited = setup({
     authOverrides: {
-      resendSignup: async () => ({
+      resendEmailOtp: async () => ({
         ok: false,
         error: { kind: 'rate_limited' },
       }),
@@ -236,7 +221,7 @@ test('OTP verification rate limiting prevents additional guesses', async () => {
   let verifyAttempts = 0;
   const state = setup({
     authOverrides: {
-      verifySignup: async () => {
+      verifyEmailOtp: async () => {
         verifyAttempts += 1;
         return { ok: false, error: { kind: 'invalid_code' } };
       },
@@ -267,19 +252,26 @@ test('cancel and abandoned registration clear pending data', async () => {
   assert.equal(state.pending.has(7), false);
 });
 
-test('registration refuses a Telegram identity already bound to another account', async () => {
+test('verified OTP cannot overwrite a Telegram identity bound to another account', async () => {
   const state = setup({ existingLink: { supabaseUserId: 'existing-account' } });
 
   assert.deepEqual(await state.service.begin(7, validInput), {
+    status: 'verification_pending',
+  });
+  assert.deepEqual(await state.service.verify(7, { code: '123456' }), {
     status: 'login_required',
   });
-  assert.equal(state.calls.length, 0);
+  assert.deepEqual(state.links.get(7), { supabaseUserId: 'existing-account' });
+  assert.equal(
+    state.calls.some(([name]) => name === 'signOut'),
+    true,
+  );
 });
 
 test('Supabase failures clear pending registration without exposing provider details', async () => {
   const state = setup({
     authOverrides: {
-      signUp: async () => ({
+      requestEmailOtp: async () => ({
         ok: false,
         error: { kind: 'provider_error', detail: 'secret detail' },
       }),

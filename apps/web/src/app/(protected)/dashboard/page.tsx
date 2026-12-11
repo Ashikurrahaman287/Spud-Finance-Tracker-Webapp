@@ -43,7 +43,7 @@ export default async function DashboardPage() {
   }
 
   const [profileResult, accountsResult, transactionsResult] = await Promise.all([
-    supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
+    supabase.from("profiles").select("full_name,display_name").eq("id", userId).maybeSingle(),
     supabase
       .from("financial_accounts")
       .select("id,name,account_type,currency_code,opening_balance_minor")
@@ -86,7 +86,7 @@ export default async function DashboardPage() {
       <div className="page-heading-row">
         <div>
           <p className="auth-eyebrow">Private overview</p>
-          <h1>Welcome, {profileResult.data?.full_name?.trim() || "Finance Tracker user"}</h1>
+          <h1>Welcome, {profileResult.data?.display_name?.trim() || profileResult.data?.full_name?.trim() || "Finance Tracker user"}</h1>
         </div>
         <Link className="ui-button ui-button--outline page-action-link" href="/accounts">Manage accounts</Link>
       </div>

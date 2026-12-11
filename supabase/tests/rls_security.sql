@@ -80,17 +80,29 @@ BEGIN
     RAISE EXCEPTION 'User A cannot read own account entry';
   END IF;
 
-  UPDATE public.profiles SET full_name = 'User A Updated'
+  UPDATE public.profiles
+  SET full_name = 'User A Updated', display_name = 'A Display'
   WHERE id = '00000000-0000-0000-0000-000000000001';
   GET DIAGNOSTICS v_rows = ROW_COUNT;
   IF v_rows <> 1 THEN RAISE EXCEPTION 'User A cannot update allowed profile field'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = auth.uid() AND display_name = 'A Display'
+  ) THEN
+    RAISE EXCEPTION 'User A cannot read their updated display name';
+  END IF;
+  UPDATE public.profiles SET display_name = 'Unauthorized Display'
+  WHERE id = '00000000-0000-0000-0000-000000000002';
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+  IF v_rows <> 0 THEN RAISE EXCEPTION 'User A modified User B profile'; END IF;
 
   UPDATE public.financial_accounts SET name = 'A cash updated'
   WHERE id = '40000000-0000-0000-0000-000000000003';
   GET DIAGNOSTICS v_rows = ROW_COUNT;
   IF v_rows <> 0 THEN RAISE EXCEPTION 'User A modified User B account'; END IF;
 
-  IF has_column_privilege('authenticated', 'public.profiles', 'status', 'UPDATE')
+    IF NOT has_column_privilege('authenticated', 'public.profiles', 'display_name', 'UPDATE')
+      OR has_column_privilege('authenticated', 'public.profiles', 'status', 'UPDATE')
      OR has_column_privilege('authenticated', 'public.profiles', 'status', 'INSERT')
      OR has_column_privilege('authenticated', 'public.categories', 'is_system', 'INSERT')
      OR has_column_privilege('authenticated', 'public.financial_accounts', 'is_active', 'INSERT')
