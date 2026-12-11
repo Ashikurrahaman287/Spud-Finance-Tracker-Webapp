@@ -1,26 +1,32 @@
 BEGIN;
 
 INSERT INTO auth.users (id, email, raw_user_meta_data)
-VALUES ('91000000-0000-0000-0000-000000000001', 'bot-test@example.test', '{}'::jsonb);
+VALUES ('91000000-0000-0000-0000-000000000001', 'bot-test@example.test', '{}'::jsonb),
+       ('91000000-0000-0000-0000-000000000002', 'bot-test-other@example.test', '{}'::jsonb);
 
 INSERT INTO public.profiles (id, full_name)
-VALUES ('91000000-0000-0000-0000-000000000001', 'Bot integration test');
+VALUES ('91000000-0000-0000-0000-000000000001', 'Bot integration test'),
+       ('91000000-0000-0000-0000-000000000002', 'Other bot integration test');
 
 INSERT INTO public.workspaces (id, name, workspace_type, created_by, timezone)
-VALUES ('92000000-0000-0000-0000-000000000001', 'Bot integration workspace', 'personal', '91000000-0000-0000-0000-000000000001', 'Asia/Dhaka');
+VALUES ('92000000-0000-0000-0000-000000000001', 'Bot integration workspace', 'personal', '91000000-0000-0000-0000-000000000001', 'Asia/Dhaka'),
+       ('92000000-0000-0000-0000-000000000002', 'Other bot integration workspace', 'personal', '91000000-0000-0000-0000-000000000002', 'Asia/Dhaka');
 
 INSERT INTO public.workspace_members (workspace_id, user_id, role, status, joined_at, created_by)
-VALUES ('92000000-0000-0000-0000-000000000001', '91000000-0000-0000-0000-000000000001', 'owner', 'active', now(), '91000000-0000-0000-0000-000000000001');
+VALUES ('92000000-0000-0000-0000-000000000001', '91000000-0000-0000-0000-000000000001', 'owner', 'active', now(), '91000000-0000-0000-0000-000000000001'),
+       ('92000000-0000-0000-0000-000000000002', '91000000-0000-0000-0000-000000000002', 'owner', 'active', now(), '91000000-0000-0000-0000-000000000002');
 
 INSERT INTO public.user_settings (user_id, preferred_currency, timezone)
-VALUES ('91000000-0000-0000-0000-000000000001', 'BDT', 'Asia/Dhaka');
+VALUES ('91000000-0000-0000-0000-000000000001', 'BDT', 'Asia/Dhaka'),
+       ('91000000-0000-0000-0000-000000000002', 'BDT', 'Asia/Dhaka');
 
 INSERT INTO public.financial_accounts
   (id, workspace_id, name, account_type, account_class, currency_code)
 VALUES ('93000000-0000-0000-0000-000000000001', '92000000-0000-0000-0000-000000000001', 'Bot test cash', 'cash', 'asset', 'BDT');
 
 INSERT INTO public.telegram_pairing_tokens (user_id, token_hash, expires_at)
-VALUES ('91000000-0000-0000-0000-000000000001', repeat('a', 64), now() + interval '10 minutes');
+VALUES ('91000000-0000-0000-0000-000000000001', repeat('a', 64), now() + interval '10 minutes'),
+       ('91000000-0000-0000-0000-000000000002', repeat('b', 64), now() + interval '10 minutes');
 
 SET LOCAL ROLE service_role;
 
@@ -39,6 +45,7 @@ DECLARE
   v_transaction_id uuid;
   v_workspace_id uuid := '92000000-0000-0000-0000-000000000001';
   v_unlinked_rejected boolean := false;
+  v_other_summary jsonb;
 BEGIN
   IF NOT public.consume_bot_request_nonce(v_nonce, now()) THEN
     RAISE EXCEPTION 'A fresh bot nonce was rejected';
@@ -52,6 +59,11 @@ BEGIN
   );
   IF v_pair_user_id <> v_user_id THEN
     RAISE EXCEPTION 'Pairing returned the wrong user';
+  END IF;
+  IF public.consume_telegram_pairing(
+    repeat('b', 64), v_telegram_user_id + 1, 'other_bot_test', 'Other', 'Test'
+  ) <> '91000000-0000-0000-0000-000000000002'::uuid THEN
+    RAISE EXCEPTION 'Second identity pairing returned the wrong user';
   END IF;
 
   v_categories := public.bot_get_transaction_categories(v_telegram_user_id, 'expense');
@@ -116,14 +128,46 @@ BEGIN
   v_unlinked_rejected := false;
   BEGIN
     PERFORM public.bot_post_income_expense(
-      v_telegram_user_id + 1, 'expense', 250, 'Food', 'Unlinked identity',
-      timezone('Asia/Dhaka', now())::date, 'tg:9100000002:1'
+      v_telegram_user_id, 'expense', 0, 'Food', 'Zero amount',
+      timezone('Asia/Dhaka', now())::date, 'tg:9100000001:zero'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    v_unlinked_rejected := true;
+  END;
+  IF NOT v_unlinked_rejected THEN
+    RAISE EXCEPTION 'A zero transaction amount was accepted';
+  END IF;
+
+  v_unlinked_rejected := false;
+  BEGIN
+    PERFORM public.bot_post_income_expense(
+      v_telegram_user_id, 'expense', -1, 'Food', 'Negative amount',
+      timezone('Asia/Dhaka', now())::date, 'tg:9100000001:negative'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    v_unlinked_rejected := true;
+  END;
+  IF NOT v_unlinked_rejected THEN
+    RAISE EXCEPTION 'A negative transaction amount was accepted';
+  END IF;
+
+  v_unlinked_rejected := false;
+  BEGIN
+    PERFORM public.bot_post_income_expense(
+      v_telegram_user_id + 2, 'expense', 250, 'Food', 'Unlinked identity',
+      timezone('Asia/Dhaka', now())::date, 'tg:9100000003:1'
     );
   EXCEPTION WHEN SQLSTATE '42501' THEN
     v_unlinked_rejected := true;
   END;
   IF NOT v_unlinked_rejected THEN
     RAISE EXCEPTION 'An unlinked Telegram identity was allowed to post';
+  END IF;
+
+  v_other_summary := public.bot_get_financial_summary(v_telegram_user_id + 1, 'today');
+  IF jsonb_array_length(v_other_summary->'transactions') <> 0
+     OR jsonb_array_length(v_other_summary->'totals') <> 0 THEN
+    RAISE EXCEPTION 'A linked user could read another workspace transaction';
   END IF;
 
   v_summary := public.bot_get_financial_summary(v_telegram_user_id, 'today');

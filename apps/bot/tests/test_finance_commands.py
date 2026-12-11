@@ -71,6 +71,24 @@ async def _transaction_state(transaction_type: str = "income") -> FSMContext:
 def test_confirm_successful_income_and_expense(transaction_type: str, category: str) -> None:
     async def run_test() -> None:
         state = await _transaction_state(transaction_type)
+        await state.update_data(categories=[category])
+        await state.set_state(TransactionFlow.amount)
+        amount_message = SimpleNamespace(text="250.00", answer=AsyncMock())
+        await transaction_amount(amount_message, state)
+
+        category_callback = SimpleNamespace(
+            data="tx:category:0", message=None, answer=AsyncMock()
+        )
+        await transaction_category(category_callback, state)
+
+        description_message = SimpleNamespace(text="Lunch", answer=AsyncMock())
+        await transaction_description(description_message, state)
+
+        date_message = SimpleNamespace(text="2026-12-11", answer=AsyncMock())
+        from finance_tracker_bot.routers.health import transaction_date
+
+        await transaction_date(date_message, state)
+
         api = SimpleNamespace(
             record_transaction=AsyncMock(
                 return_value={"currency_code": "BDT", "amount_minor": 25000, "duplicate": False}
