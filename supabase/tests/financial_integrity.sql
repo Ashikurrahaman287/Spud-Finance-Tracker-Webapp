@@ -170,9 +170,12 @@ BEGIN
      OR has_table_privilege('authenticated', 'public.account_entries', 'INSERT')
      OR has_table_privilege('authenticated', 'public.account_entries', 'UPDATE')
      OR has_table_privilege('authenticated', 'public.account_entries', 'DELETE')
-     OR has_function_privilege('anon', 'public.bot_post_income_expense(bigint,text,numeric,text,text)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.bot_post_income_expense(bigint,text,numeric,text,text)', 'EXECUTE')
-     OR NOT has_function_privilege('service_role', 'public.bot_post_income_expense(bigint,text,numeric,text,text)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.bot_post_income_expense(bigint,text,numeric,text,text,date,text)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.bot_post_income_expense(bigint,text,numeric,text,text,date,text)', 'EXECUTE')
+    OR NOT has_function_privilege('service_role', 'public.bot_post_income_expense(bigint,text,numeric,text,text,date,text)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.bot_get_transaction_categories(bigint,text)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.bot_get_transaction_categories(bigint,text)', 'EXECUTE')
+    OR NOT has_function_privilege('service_role', 'public.bot_get_transaction_categories(bigint,text)', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.bot_get_financial_summary(bigint,text)', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.consume_bot_request_nonce(uuid,timestamptz)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Unexpected anonymous, authenticated read, or direct ledger privileges';
