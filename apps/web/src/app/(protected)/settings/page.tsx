@@ -8,7 +8,8 @@ export default async function SettingsPage() {
   if (claimsError || !claimsData?.claims?.sub) redirect("/login");
 
   const userId = claimsData.claims.sub;
-  const [profileResult, settingsResult, workspaceResult, telegramResult] = await Promise.all([
+  const [userResult, profileResult, settingsResult, workspaceResult, telegramResult] = await Promise.all([
+    supabase.auth.getUser(),
     supabase.from("profiles").select("full_name,display_name,status").eq("id", userId).maybeSingle(),
     supabase.from("user_settings").select("preferred_currency,timezone,language").eq("user_id", userId).maybeSingle(),
     supabase.from("workspace_members").select("workspace_id,workspaces(name,reporting_currency,timezone)").eq("user_id", userId).eq("status", "active").maybeSingle(),
@@ -17,6 +18,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsForm
+      initialEmail={userResult.data.user?.email ?? ""}
       initialName={profileResult.data?.full_name ?? ""}
       initialDisplayName={profileResult.data?.display_name ?? ""}
       initialCurrency={settingsResult.data?.preferred_currency ?? "BDT"}

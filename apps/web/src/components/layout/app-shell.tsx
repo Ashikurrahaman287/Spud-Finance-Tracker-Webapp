@@ -6,8 +6,17 @@ const nav = [
   ["Dashboard", "/dashboard"],
   ["Accounts", "/accounts"],
   ["Transactions", "/transactions"],
+  ["Debt", "/debts"],
+  ["Credit", "/credits"],
   ["Reports", "/reports"],
   ["Settings", "/settings"],
+] as const;
+const mobileNav = [
+  ["Home", "/dashboard"],
+  ["Transactions", "/transactions"],
+  ["Debt", "/debts"],
+  ["Credit", "/credits"],
+  ["Reports", "/reports"],
 ] as const;
 
 export function AppShell({ children, title, displayName }: { children: ReactNode; title: string; displayName: string }) {
@@ -26,7 +35,7 @@ export function AppShell({ children, title, displayName }: { children: ReactNode
         <main className="app-content">{children}</main>
       </div>
       <nav className="app-mobile-nav" aria-label="Mobile navigation">
-        {nav.slice(0, 5).map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
+        {mobileNav.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
       </nav>
     </div>
   );

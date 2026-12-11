@@ -14,8 +14,8 @@ from .services.api_client import BackendApiClient
 def create_dispatcher(api: BackendApiClient) -> Dispatcher:
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher["api"] = api
-    dispatcher.include_router(debt_credit_router)
     dispatcher.include_router(router)
+    dispatcher.include_router(debt_credit_router)
     return dispatcher
 
 

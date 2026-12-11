@@ -70,7 +70,7 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
       const supabase = createSupabaseBrowserClient();
       const { error } = await supabase.auth.signInWithOtp({
         email: normalizedEmail,
-        options: { shouldCreateUser: true },
+        options: { shouldCreateUser: mode === "register" },
       });
       if (error) {
         setErrorMessage(

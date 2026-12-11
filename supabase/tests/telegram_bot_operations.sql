@@ -187,24 +187,20 @@ BEGIN
   END IF;
 
   v_other_summary := public.bot_get_financial_summary(v_telegram_user_id + 1, 'today');
-  IF jsonb_array_length(v_other_summary->'transactions') <> 0
-     OR jsonb_array_length(v_other_summary->'totals') <> 0 THEN
+  IF v_other_summary->>'has_activity' <> 'false'
+     OR (v_other_summary->'currencies'->0->>'income_minor')::numeric <> 0
+     OR (v_other_summary->'currencies'->0->>'expense_minor')::numeric <> 0 THEN
     RAISE EXCEPTION 'A linked user could read another workspace transaction';
   END IF;
 
   v_summary := public.bot_get_financial_summary(v_telegram_user_id, 'today');
   IF v_summary->>'period' <> 'today'
-     OR jsonb_array_length(v_summary->'totals') <> 2
-     OR NOT EXISTS (
-       SELECT 1 FROM jsonb_array_elements(v_summary->'totals') AS total
-       WHERE total->>'transaction_type' = 'expense'
-         AND (total->>'amount_minor')::bigint = 25000
-     )
-     OR NOT EXISTS (
-       SELECT 1 FROM jsonb_array_elements(v_summary->'totals') AS total
-       WHERE total->>'transaction_type' = 'income'
-         AND (total->>'amount_minor')::bigint = 500000
-     ) THEN
+     OR jsonb_array_length(v_summary->'currencies') <> 1
+     OR v_summary->'currencies'->0->>'currency_code' <> 'BDT'
+     OR (v_summary->'currencies'->0->>'expense_minor')::numeric <> 25000
+     OR (v_summary->'currencies'->0->>'expense_count')::bigint <> 1
+     OR (v_summary->'currencies'->0->>'income_minor')::numeric <> 500000
+     OR (v_summary->'currencies'->0->>'income_count')::bigint <> 1 THEN
     RAISE EXCEPTION 'Today summary did not include both Telegram transactions';
   END IF;
 END;

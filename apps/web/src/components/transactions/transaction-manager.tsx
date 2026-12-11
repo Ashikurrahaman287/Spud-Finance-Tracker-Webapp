@@ -92,9 +92,6 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
     setError("");
     setMessage("");
     try {
-      const selectedDate = date === localDate(new Date())
-        ? new Date()
-        : new Date(`${date}T12:00:00`);
       const response = await fetch("/api/v1/transactions", {
         method: "POST",
         headers: {
@@ -107,7 +104,7 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
           transaction_type: transactionType,
           amount_minor: amountMinor,
           currency_code: selectedAccount.currency_code,
-          transaction_date: selectedDate.toISOString(),
+          transaction_date: date,
           description: description.trim(),
           ...(categoryId ? { category_id: categoryId } : {}),
         }),
@@ -224,7 +221,6 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
               maxLength={500}
               onChange={(event) => setDescription(event.target.value)}
               placeholder={transactionType === "income" ? "Salary" : "Lunch"}
-              required
               value={description}
             />
           </label>

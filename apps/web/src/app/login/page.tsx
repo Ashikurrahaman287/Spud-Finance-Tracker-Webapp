@@ -5,7 +5,8 @@ type LoginPageProps = {
 };
 
 const notices: Record<string, string> = {
-  "link-invalid": "That verification or recovery link is invalid or expired. Request a new link.",
+  "link-invalid": "That sign-in link is invalid or expired. Request a new verification code.",
+  "passwordless-only": "Sign-in uses email verification codes. Password recovery is not available.",
   unconfigured: "Authentication is not configured in this environment yet.",
   "profile-unavailable": "Your email is verified, but account setup could not finish. Retry after setup is restored.",
 };

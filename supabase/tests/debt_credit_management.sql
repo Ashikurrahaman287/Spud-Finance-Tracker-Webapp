@@ -225,16 +225,9 @@ BEGIN
   END IF;
 
   v_summary := public.bot_get_financial_summary(v_telegram_user_id, 'today');
-  IF jsonb_array_length(v_summary->'totals') <> 2
-     OR NOT EXISTS (
-       SELECT 1 FROM jsonb_array_elements(v_summary->'totals') AS total
-       WHERE total->>'transaction_type' = 'expense'
-         AND (total->>'amount_minor')::bigint = 3500
-     ) OR NOT EXISTS (
-       SELECT 1 FROM jsonb_array_elements(v_summary->'totals') AS total
-       WHERE total->>'transaction_type' = 'income'
-         AND (total->>'amount_minor')::bigint = 2000
-     ) THEN
+  IF jsonb_array_length(v_summary->'currencies') <> 1
+     OR (v_summary->'currencies'->0->>'expense_minor')::numeric <> 3500
+     OR (v_summary->'currencies'->0->>'income_minor')::numeric <> 2000 THEN
     RAISE EXCEPTION 'Principal movements inflated income or expenses';
   END IF;
 

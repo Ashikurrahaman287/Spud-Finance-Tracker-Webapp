@@ -24,6 +24,9 @@ from finance_tracker_bot.routers.debt_credit import (
     enter_principal,
     enter_settlement_date,
     enter_settlement_principal,
+    list_all_obligations,
+    show_detail,
+    show_history,
     skip_description,
 )
 
@@ -251,3 +254,46 @@ def test_exact_currency_minor_units_and_detail_summary() -> None:
         "Outstanding balance: BDT 20.00\nDescription: Medical bill\n"
         "Date: 2026-12-01\nDue date: None\nStatus: Partially Settled"
     )
+
+
+def test_settled_records_can_be_opened_and_history_loaded() -> None:
+    async def run_test() -> None:
+        record_id = "b8b320c4-402c-4c1a-8f37-5e8a4a3999a2"
+        record = {
+            "id": record_id,
+            "record_type": "debt",
+            "person_name": "Asha",
+            "original_principal_minor": 5000,
+            "balance_minor": 0,
+            "currency_code": "BDT",
+            "opened_on": "2026-12-01",
+            "due_on": None,
+            "status": "settled",
+            "description": "",
+        }
+        api = SimpleNamespace(
+            debt_credit=AsyncMock(
+                side_effect=[
+                    {"records": [record], "currency_code": "BDT", "timezone": "UTC"},
+                    {"record": record, "events": []},
+                    {"record": record, "events": []},
+                ]
+            )
+        )
+        state = await _state({}, None)
+        callback = _callback(
+            data="ob:past:debt",
+            from_user=SimpleNamespace(id=9001),
+        )
+        await list_all_obligations(callback, state, api)
+        assert api.debt_credit.await_args_list[0].args == (9001, "past", "debt")
+
+        callback.data = f"ob:detail:debt:{record_id}:past"
+        await show_detail(callback, api)
+        assert api.debt_credit.await_args_list[1].args == (9001, "detail", "debt")
+
+        callback.data = f"ob:history:debt:{record_id}:past"
+        await show_history(callback, api)
+        assert api.debt_credit.await_args_list[2].args == (9001, "history", "debt")
+
+    asyncio.run(run_test())

@@ -3,6 +3,39 @@ import { getAuthenticatedUserId } from "@/lib/api/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function localMidnightUtc(date: string, timezone: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const targetUtc = Date.UTC(year, month - 1, day);
+  let candidate = targetUtc;
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone || "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = Object.fromEntries(formatter.formatToParts(new Date(candidate)).map((part) => [part.type, part.value]));
+    const representedUtc = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour),
+      Number(parts.minute),
+      Number(parts.second),
+    );
+    const adjustment = representedUtc - candidate;
+    if (adjustment === 0) break;
+    candidate -= adjustment;
+  }
+  return new Date(candidate).toISOString();
+}
 
 export async function GET(request: Request) {
   const userId = await getAuthenticatedUserId();
@@ -16,38 +49,105 @@ export async function GET(request: Request) {
   const to = url.searchParams.get("to") ?? "";
   const search = url.searchParams.get("search")?.trim().slice(0, 100) ?? "";
   const sort = url.searchParams.get("sort") ?? "newest";
+  const categoryId = url.searchParams.get("category_id") ?? "";
 
   const supabase = await createSupabaseServerClient();
-  const { data: membership } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userId).eq("status", "active").limit(1).maybeSingle();
+  const { data: membership } = await supabase.from("workspace_members").select("workspace_id,workspaces(timezone)").eq("user_id", userId).eq("status", "active").order("joined_at", { ascending: true }).limit(1).maybeSingle();
   if (!membership) return success(request, { items: [], next_cursor: null, limit });
 
   if (type && !["income", "expense", "transfer"].includes(type)) return apiError(request, "VALIDATION_ERROR", "Invalid transaction type", 400);
   if (status && !["posted", "reversed", "voided"].includes(status)) return apiError(request, "VALIDATION_ERROR", "Invalid transaction status", 400);
   if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) return apiError(request, "VALIDATION_ERROR", "Invalid from date", 400);
   if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) return apiError(request, "VALIDATION_ERROR", "Invalid to date", 400);
+  if (from && to && from > to) return apiError(request, "VALIDATION_ERROR", "Invalid date range", 400);
+  if (categoryId && !UUID_PATTERN.test(categoryId)) return apiError(request, "VALIDATION_ERROR", "Invalid category", 400);
   if (sort && !["newest", "oldest", "highest", "lowest"].includes(sort)) return apiError(request, "VALIDATION_ERROR", "Invalid sort", 400);
 
+  const workspace = membership.workspaces as { timezone?: string } | null;
+  const timezone = workspace?.timezone || "UTC";
   let query = supabase.from("transactions").select("id,transaction_type,amount_minor,currency_code,transaction_date,description,status,source", { count: "exact" }).eq("workspace_id", membership.workspace_id);
   if (type) query = query.eq("transaction_type", type);
   if (status) query = query.eq("status", status);
-  if (from) query = query.gte("transaction_date", `${from}T00:00:00.000Z`);
-  if (to) query = query.lte("transaction_date", `${to}T23:59:59.999Z`);
+  if (from) query = query.gte("transaction_date", localMidnightUtc(from, timezone));
+  if (to) {
+    const [year, month, day] = to.split("-").map(Number);
+    const nextDay = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+    query = query.lt("transaction_date", localMidnightUtc(nextDay, timezone));
+  }
   if (search) query = query.ilike("description", `%${search.replace(/[%_,]/g, "")}%`);
+  if (categoryId) {
+    const { data: splits, error: splitError } = await supabase
+      .from("transaction_splits")
+      .select("transaction_id")
+      .eq("workspace_id", membership.workspace_id)
+      .eq("category_id", categoryId)
+      .limit(5000);
+    if (splitError) return apiError(request, "INTERNAL_ERROR", "Transaction categories could not be filtered", 500);
+    const transactionIds = [...new Set((splits ?? []).map((split) => split.transaction_id))];
+    if (transactionIds.length === 0) return success(request, { items: [], next_cursor: null, limit });
+    query = query.in("id", transactionIds);
+  }
   if (sort === "oldest") query = query.order("transaction_date", { ascending: true }).order("id", { ascending: true });
   else if (sort === "highest") query = query.order("amount_minor", { ascending: false }).order("id", { ascending: false });
   else if (sort === "lowest") query = query.order("amount_minor", { ascending: true }).order("id", { ascending: true });
   else query = query.order("transaction_date", { ascending: false }).order("id", { ascending: false });
   query = query.limit(limit + 1);
   if (cursor) {
-    const [date, id] = cursor.split("|");
-    if (!date || !id) return apiError(request, "VALIDATION_ERROR", "Invalid pagination cursor", 400);
-    query = query.lt("transaction_date", date).or(`transaction_date.lt.${date},and(transaction_date.eq.${date},id.lt.${id})`);
+    const [cursorValue, id] = cursor.split("|");
+    if (!cursorValue || !id || !UUID_PATTERN.test(id)) return apiError(request, "VALIDATION_ERROR", "Invalid pagination cursor", 400);
+    if (sort === "highest" || sort === "lowest") {
+      const amountMinor = Number(cursorValue);
+      if (!Number.isSafeInteger(amountMinor)) return apiError(request, "VALIDATION_ERROR", "Invalid pagination cursor", 400);
+      const operator = sort === "highest" ? "lt" : "gt";
+      query = query.or(`amount_minor.${operator}.${amountMinor},and(amount_minor.eq.${amountMinor},id.${operator}.${id})`);
+    } else {
+      const cursorDate = new Date(cursorValue);
+      if (!Number.isFinite(cursorDate.getTime())) return apiError(request, "VALIDATION_ERROR", "Invalid pagination cursor", 400);
+      const operator = sort === "oldest" ? "gt" : "lt";
+      query = query.or(`transaction_date.${operator}.${cursorValue},and(transaction_date.eq.${cursorValue},id.${operator}.${id})`);
+    }
   }
   const { data, error } = await query;
   if (error) return apiError(request, "INTERNAL_ERROR", "Transactions could not be retrieved", 500);
   const items = (data ?? []).slice(0, limit);
+  const transactionIds = items.map((item) => item.id);
+  const categoryNames = new Map<string, Set<string>>();
+  if (transactionIds.length > 0) {
+    const { data: splits, error: splitsError } = await supabase
+      .from("transaction_splits")
+      .select("transaction_id,category_id")
+      .eq("workspace_id", membership.workspace_id)
+      .in("transaction_id", transactionIds);
+    if (splitsError) return apiError(request, "INTERNAL_ERROR", "Transaction details could not be retrieved", 500);
+    const categoryIds = [...new Set((splits ?? []).map((split) => split.category_id))];
+    if (categoryIds.length > 0) {
+      const { data: categoryRows, error: categoryError } = await supabase
+        .from("categories")
+        .select("id,name")
+        .eq("workspace_id", membership.workspace_id)
+        .in("id", categoryIds);
+      if (categoryError) return apiError(request, "INTERNAL_ERROR", "Transaction categories could not be retrieved", 500);
+      const nameById = new Map((categoryRows ?? []).map((category) => [category.id, category.name]));
+      for (const split of splits ?? []) {
+        const categoryName = nameById.get(split.category_id);
+        if (!categoryName) continue;
+        const names = categoryNames.get(split.transaction_id) ?? new Set<string>();
+        names.add(categoryName);
+        categoryNames.set(split.transaction_id, names);
+      }
+    }
+  }
+  const itemsWithCategories = items.map((item) => ({
+    ...item,
+    category_names: [...(categoryNames.get(item.id) ?? [])],
+  }));
   const last = items.at(-1);
-  return success(request, { items, next_cursor: data && data.length > limit && last ? `${last.transaction_date}|${last.id}` : null, limit });
+  const cursorValue = last
+    ? sort === "highest" || sort === "lowest"
+      ? String(last.amount_minor)
+      : last.transaction_date
+    : null;
+  return success(request, { items: itemsWithCategories, next_cursor: data && data.length > limit && last && cursorValue ? `${cursorValue}|${last.id}` : null, limit });
 }
 
 export async function POST(request: Request) {
@@ -64,13 +164,16 @@ export async function POST(request: Request) {
   }
   const idempotencyKey = request.headers.get("idempotency-key")?.trim();
   if (!idempotencyKey || idempotencyKey.length > 200) return apiError(request, "VALIDATION_ERROR", "An idempotency key is required", 400);
-  const date = new Date(v.transaction_date);
-  if (Number.isNaN(date.getTime())) return apiError(request, "VALIDATION_ERROR", "Invalid transaction date", 400);
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(v.transaction_date);
+  const date = isDateOnly ? new Date(`${v.transaction_date}T00:00:00.000Z`) : new Date(v.transaction_date);
+  if (!Number.isFinite(date.getTime()) || (isDateOnly && date.toISOString().slice(0, 10) !== v.transaction_date)) {
+    return apiError(request, "VALIDATION_ERROR", "Invalid transaction date", 400);
+  }
 
   const supabase = await createSupabaseServerClient();
   const { data: membership, error: membershipError } = await supabase
     .from("workspace_members")
-    .select("role")
+    .select("role,workspaces(timezone)")
     .eq("workspace_id", v.workspace_id)
     .eq("user_id", userId)
     .eq("status", "active")
@@ -85,6 +188,10 @@ export async function POST(request: Request) {
   if (!membership || !["owner", "editor"].includes(membership.role)) {
     return apiError(request, "FORBIDDEN", "You need editor access to this workspace to add transactions", 403);
   }
+  const workspace = membership.workspaces as { timezone?: string } | null;
+  const transactionDate = isDateOnly
+    ? localMidnightUtc(v.transaction_date, workspace?.timezone || "UTC")
+    : date.toISOString();
 
   const { data: account, error: accountError } = await supabase
     .from("financial_accounts")
@@ -105,7 +212,7 @@ export async function POST(request: Request) {
   if (account.currency_code !== v.currency_code) {
     return apiError(request, "VALIDATION_ERROR", "The transaction currency must match the selected account currency", 400);
   }
-  if (date < new Date(account.opening_at)) {
+  if (new Date(transactionDate) < new Date(account.opening_at)) {
     return apiError(request, "VALIDATION_ERROR", "Choose a transaction date on or after this account's opening date", 400);
   }
 
@@ -137,7 +244,7 @@ export async function POST(request: Request) {
     p_transaction_type: v.transaction_type,
     p_amount_minor: v.amount_minor,
     p_currency_code: v.currency_code,
-    p_transaction_date: date.toISOString(),
+    p_transaction_date: transactionDate,
     p_description: typeof v.description === "string" ? v.description : "",
     p_notes: null,
     p_idempotency_key: idempotencyKey,
@@ -175,4 +282,97 @@ export async function POST(request: Request) {
     return apiError(request, "CONFLICT", `Transaction could not be posted. Reference: ${id}`, 409);
   }
   return success(request, { id: data }, 201);
+}
+
+export async function PATCH(request: Request) {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return apiError(request, "UNAUTHENTICATED", "Authentication is required", 401);
+  let body: unknown;
+  try { body = await request.json(); } catch {
+    return apiError(request, "VALIDATION_ERROR", "The submitted information is invalid", 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return apiError(request, "VALIDATION_ERROR", "The submitted information is invalid", 400);
+  }
+  const value = body as Record<string, unknown>;
+  const idempotencyKey = request.headers.get("idempotency-key")?.trim();
+  if (
+    typeof value.workspace_id !== "string" || !UUID_PATTERN.test(value.workspace_id) ||
+    typeof value.transaction_id !== "string" || !UUID_PATTERN.test(value.transaction_id) ||
+    typeof value.account_id !== "string" || !UUID_PATTERN.test(value.account_id) ||
+    (value.category_id !== undefined && value.category_id !== null && (typeof value.category_id !== "string" || !UUID_PATTERN.test(value.category_id))) ||
+    (value.transaction_type !== "income" && value.transaction_type !== "expense") ||
+    typeof value.amount_minor !== "number" || !Number.isSafeInteger(value.amount_minor) || value.amount_minor < 1 || value.amount_minor > 9_000_000_000_000_000 ||
+    typeof value.currency_code !== "string" || !/^[A-Z]{3}$/.test(value.currency_code) ||
+    typeof value.transaction_date !== "string" || !Number.isFinite(new Date(value.transaction_date).getTime()) ||
+    (value.description !== undefined && (typeof value.description !== "string" || value.description.length > 500)) ||
+    !idempotencyKey || idempotencyKey.length > 150
+  ) return apiError(request, "VALIDATION_ERROR", "Invalid transaction correction", 400);
+
+  const supabase = await createSupabaseServerClient();
+  const { data: membership, error: membershipError } = await supabase
+    .from("workspace_members")
+    .select("workspaces(timezone)")
+    .eq("workspace_id", value.workspace_id)
+    .eq("user_id", userId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (membershipError) return apiError(request, "INTERNAL_ERROR", "Workspace access could not be verified", 500);
+  if (!membership) return apiError(request, "FORBIDDEN", "Workspace access is required", 403);
+  const correctionIsDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value.transaction_date);
+  const correctionDate = new Date(value.transaction_date);
+  if (!Number.isFinite(correctionDate.getTime()) || (correctionIsDateOnly && correctionDate.toISOString().slice(0, 10) !== value.transaction_date)) {
+    return apiError(request, "VALIDATION_ERROR", "Invalid transaction date", 400);
+  }
+  const workspace = membership.workspaces as { timezone?: string } | null;
+  const correctionDateIso = correctionIsDateOnly
+    ? localMidnightUtc(value.transaction_date, workspace?.timezone || "UTC")
+    : correctionDate.toISOString();
+  const splits = typeof value.category_id === "string"
+    ? [{ category_id: value.category_id, amount_minor: value.amount_minor, description: typeof value.description === "string" ? value.description : "", split_order: 1 }]
+    : [];
+  const { data, error } = await supabase.rpc("correct_income_expense", {
+    p_workspace_id: value.workspace_id,
+    p_original_transaction_id: value.transaction_id,
+    p_account_id: value.account_id,
+    p_transaction_type: value.transaction_type,
+    p_amount_minor: value.amount_minor,
+    p_currency_code: value.currency_code,
+    p_transaction_date: correctionDateIso,
+    p_description: typeof value.description === "string" ? value.description.trim() : "",
+    p_idempotency_key: idempotencyKey,
+    p_splits: splits,
+  });
+  if (error) return apiError(request, "CONFLICT", "Transaction correction could not be completed", 409);
+  return success(request, data);
+}
+
+export async function DELETE(request: Request) {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return apiError(request, "UNAUTHENTICATED", "Authentication is required", 401);
+  let body: unknown;
+  try { body = await request.json(); } catch {
+    return apiError(request, "VALIDATION_ERROR", "The submitted information is invalid", 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return apiError(request, "VALIDATION_ERROR", "The submitted information is invalid", 400);
+  }
+  const value = body as Record<string, unknown>;
+  const idempotencyKey = request.headers.get("idempotency-key")?.trim();
+  if (
+    typeof value.workspace_id !== "string" || !UUID_PATTERN.test(value.workspace_id) ||
+    typeof value.transaction_id !== "string" || !UUID_PATTERN.test(value.transaction_id) ||
+    typeof value.reason !== "string" || value.reason.trim().length < 1 || value.reason.length > 500 ||
+    !idempotencyKey || idempotencyKey.length > 200
+  ) return apiError(request, "VALIDATION_ERROR", "A transaction and reversal reason are required", 400);
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("reverse_transaction", {
+    p_workspace_id: value.workspace_id,
+    p_transaction_id: value.transaction_id,
+    p_reason: value.reason.trim(),
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) return apiError(request, "CONFLICT", "Transaction could not be reversed", 409);
+  return success(request, { reversal_id: data });
 }

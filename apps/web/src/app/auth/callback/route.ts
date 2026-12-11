@@ -53,10 +53,6 @@ export async function GET(request: NextRequest) {
   }
 
   const requestedPath = url.searchParams.get("next");
-  const destination = requestedPath === "/reset-password"
-    ? "/reset-password"
-    : requestedPath === "/onboarding"
-      ? "/onboarding"
-      : "/dashboard";
+  const destination = requestedPath === "/onboarding" ? "/onboarding" : "/dashboard";
   return localRedirect(request, destination);
 }

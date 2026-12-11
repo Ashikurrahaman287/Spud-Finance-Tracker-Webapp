@@ -9,33 +9,29 @@ export async function GET(request: Request) {
   if (!userId) return apiError(request, "UNAUTHENTICATED", "Authentication is required", 401);
 
   const url = new URL(request.url);
-  const from = url.searchParams.get("from") ?? "";
-  const to = url.searchParams.get("to") ?? "";
-  if ((from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to))) {
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
+  const requestedPeriod = url.searchParams.get("period");
+  const period = from || to ? "custom" : requestedPeriod ?? "last30";
+  const isValidDate = (value: string | null) => {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  if (
+    !["today", "last7", "last30", "custom"].includes(period) ||
+    (period === "custom" && (!isValidDate(from) || !isValidDate(to))) ||
+    (period === "custom" && from !== null && to !== null && from > to)
+  ) {
     return apiError(request, "VALIDATION_ERROR", "Invalid report date range", 400);
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: membership } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userId).eq("status", "active").limit(1).maybeSingle();
-  if (!membership) return success(request, { income: [], expenses: [], net_cash_flow: [] });
-
-  let query = supabase.from("transactions").select("transaction_type,amount_minor,currency_code").eq("workspace_id", membership.workspace_id).eq("status", "posted").in("transaction_type", ["income", "expense"]);
-  if (from) query = query.gte("transaction_date", `${from}T00:00:00.000Z`);
-  if (to) query = query.lte("transaction_date", `${to}T23:59:59.999Z`);
-  const { data, error } = await query;
-  if (error) return apiError(request, "INTERNAL_ERROR", "Report could not be generated", 500);
-
-  const income: Record<string, number> = {};
-  const expenses: Record<string, number> = {};
-  for (const transaction of data ?? []) {
-    const target = transaction.transaction_type === "income" ? income : expenses;
-    target[transaction.currency_code] = (target[transaction.currency_code] ?? 0) + transaction.amount_minor;
-  }
-  const currencies = [...new Set([...Object.keys(income), ...Object.keys(expenses)])].sort();
-  const net_cash_flow = currencies.map((currency) => ({ currency_code: currency, amount_minor: (income[currency] ?? 0) - (expenses[currency] ?? 0) }));
-  return success(request, {
-    income: currencies.filter((currency) => income[currency] !== undefined).map((currency) => ({ currency_code: currency, amount_minor: income[currency] })),
-    expenses: currencies.filter((currency) => expenses[currency] !== undefined).map((currency) => ({ currency_code: currency, amount_minor: expenses[currency] })),
-    net_cash_flow,
+  const { data, error } = await supabase.rpc("get_workspace_financial_report", {
+    p_period: period,
+    p_from_date: period === "custom" ? from : null,
+    p_through_date: period === "custom" ? to : null,
   });
+  if (error) return apiError(request, "CONFLICT", "Report could not be generated for this workspace", 409);
+  return success(request, data);
 }

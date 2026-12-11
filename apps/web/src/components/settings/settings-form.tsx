@@ -35,6 +35,7 @@ const timezones = [
 ];
 
 type Props = {
+  initialEmail: string;
   initialName: string;
   initialDisplayName: string;
   initialCurrency: string;
@@ -45,6 +46,8 @@ type Props = {
 };
 
 export function SettingsForm(props: Props) {
+  const email = props.initialEmail;
+  const [nextEmail, setNextEmail] = useState("");
   const [name, setName] = useState(props.initialName);
   const [displayName, setDisplayName] = useState(props.initialDisplayName);
   const [currency, setCurrency] = useState(props.initialCurrency);
@@ -52,6 +55,8 @@ export function SettingsForm(props: Props) {
   const [language, setLanguage] = useState(props.initialLanguage);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
+  const [emailPending, setEmailPending] = useState(false);
+  const [emailMessage, setEmailMessage] = useState("");
   const [pairingPending, setPairingPending] = useState(false);
   const [pairingCode, setPairingCode] = useState('');
   const [pairingMessage, setPairingMessage] = useState('');
@@ -139,6 +144,38 @@ export function SettingsForm(props: Props) {
       setMessage('Settings could not be saved.');
     } finally {
       setPending(false);
+    }
+  }
+
+  async function requestEmailChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const normalizedEmail = nextEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
+      setEmailMessage("Enter a valid email address.");
+      return;
+    }
+    if (normalizedEmail === email.toLowerCase()) {
+      setEmailMessage("Enter a different email address.");
+      return;
+    }
+    setEmailPending(true);
+    setEmailMessage("");
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = await supabase.auth.updateUser(
+        { email: normalizedEmail },
+        { emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard` },
+      );
+      if (error) {
+        setEmailMessage("We could not request an email change. Try again later.");
+        return;
+      }
+      setEmailMessage("Check your new email address to verify the change. Your current email stays active until verification.");
+      setNextEmail("");
+    } catch {
+      setEmailMessage("Authentication is not configured or could not be reached.");
+    } finally {
+      setEmailPending(false);
     }
   }
 
@@ -237,6 +274,26 @@ export function SettingsForm(props: Props) {
         </label>
         <button className="auth-submit" disabled={pending} type="submit">
           {pending ? 'Saving...' : 'Save settings'}
+        </button>
+      </form>
+      <form className="auth-form settings-email-form" onSubmit={requestEmailChange}>
+        <h2>Sign-in email</h2>
+        <p>Current email: <strong>{email || "Unavailable"}</strong></p>
+        <label className="auth-field" htmlFor="new-sign-in-email">
+          <span>Change email address</span>
+          <input
+            autoComplete="email"
+            id="new-sign-in-email"
+            inputMode="email"
+            maxLength={254}
+            onChange={(event) => setNextEmail(event.target.value)}
+            type="email"
+            value={nextEmail}
+          />
+        </label>
+        {emailMessage && <p className="auth-message auth-message--notice" role="status">{emailMessage}</p>}
+        <button className="auth-submit" disabled={emailPending || !nextEmail.trim()} type="submit">
+          {emailPending ? "Requesting..." : "Verify new email"}
         </button>
       </form>
       <div className="auth-form">

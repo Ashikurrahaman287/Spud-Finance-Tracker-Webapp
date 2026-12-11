@@ -32,9 +32,9 @@ BOT_COMMANDS = [
     BotCommand(command="debt", description="Manage money you owe"),
     BotCommand(command="credit", description="Manage money owed to you"),
     BotCommand(command="cancel", description="Cancel the current entry"),
-    BotCommand(command="today", description="Today's transactions"),
-    BotCommand(command="l7", description="Transactions from last 7 days"),
-    BotCommand(command="l30", description="Transactions from last 30 days"),
+    BotCommand(command="today", description="Today's financial report"),
+    BotCommand(command="l7", description="Financial report for 7 days"),
+    BotCommand(command="l30", description="Financial report for 30 days"),
     BotCommand(command="link", description="Link your web account"),
     BotCommand(command="settings", description="Account setup information"),
 ]
@@ -55,10 +55,17 @@ def _minor_units(currency: str) -> int:
     return 2
 
 
-def _format_money(amount_minor: int, currency: str) -> str:
+def _format_money(amount_minor: int | str, currency: str) -> str:
     digits = _minor_units(currency)
-    amount = Decimal(amount_minor) / (10**digits)
+    amount = Decimal(str(amount_minor)) / (10**digits)
     return f"{currency} {amount:,.{digits}f}"
+
+
+def _is_minor_amount(value: object) -> bool:
+    return (
+        (isinstance(value, int) and not isinstance(value, bool))
+        or (isinstance(value, str) and re.fullmatch(r"-?\d+", value) is not None)
+    )
 
 
 def _parse_transaction_amount(raw: str) -> str | None:
@@ -400,70 +407,205 @@ async def confirm_transaction(callback: CallbackQuery, state: FSMContext, api: B
         )
 
 
-async def _show_summary(message: Message, api: BackendApiClient, period: str, title: str) -> None:
+def _report_keyboard(current_period: str) -> InlineKeyboardMarkup:
+    labels = {"today": "Today", "last7": "7 days", "last30": "30 days"}
+    buttons = [
+        InlineKeyboardButton(
+            text=f"{label} (current)" if period == current_period else label,
+            callback_data=f"report:{period}",
+        )
+        for period, label in labels.items()
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=[buttons])
+
+
+def _format_category_breakdown(
+    categories: object,
+    currency: str,
+) -> list[str]:
+    if not isinstance(categories, list) or not categories:
+        return []
+    lines = ["  Categories:"]
+    valid_items = [item for item in categories if isinstance(item, dict)]
+    for item in valid_items:
+        name = item.get("category")
+        amount = item.get("amount_minor")
+        percentage = item.get("percentage")
+        if not isinstance(name, str) or not _is_minor_amount(amount):
+            continue
+        try:
+            percentage_text = f"{Decimal(str(percentage)):.1f}%"
+        except (InvalidOperation, ValueError):
+            percentage_text = "0.0%"
+        lines.append(f"  - {name}: {_format_money(amount, currency)} ({percentage_text})")
+    return lines
+
+
+def _format_financial_report(result: dict[str, object], title: str) -> str:
+    timezone_name = result.get("timezone")
+    timezone_name = timezone_name if isinstance(timezone_name, str) else "UTC"
+    from_date = result.get("from_date", "")
+    through_date = result.get("through_date", "")
+    lines = [
+        title,
+        f"Dates: {from_date} to {through_date} ({timezone_name})",
+    ]
+    currencies = result.get("currencies")
+    if result.get("has_activity") is not True:
+        lines.append("\nNo income, expense, borrowing, repayment, lending, or collection activity in this period.")
+    if not isinstance(currencies, list) or not currencies:
+        return "\n".join(lines)[:4000]
+
+    valid_currencies = [item for item in currencies if isinstance(item, dict)]
+    for report in valid_currencies:
+        currency = report.get("currency_code")
+        if not isinstance(currency, str):
+            continue
+        income = report.get("income_minor", 0)
+        expense = report.get("expense_minor", 0)
+        income_count = report.get("income_count", 0)
+        expense_count = report.get("expense_count", 0)
+        net_cash_flow = report.get("net_cash_flow_minor", 0)
+        if (
+            not all(_is_minor_amount(value) for value in (income, expense, net_cash_flow))
+            or not isinstance(income_count, int)
+            or not isinstance(expense_count, int)
+        ):
+            continue
+
+        lines.extend(
+            [
+                f"\n{currency}",
+                f"Income: {_format_money(income, currency)} ({income_count} transactions)",
+            ]
+        )
+        lines.extend(_format_category_breakdown(report.get("income_categories"), currency))
+        lines.append(f"Expenses: {_format_money(expense, currency)} ({expense_count} transactions)")
+        lines.extend(_format_category_breakdown(report.get("expense_categories"), currency))
+        lines.extend(
+            [
+                f"Net cash flow: {_format_money(net_cash_flow, currency)}",
+                f"Transactions: {income_count} income, {expense_count} expense",
+            ]
+        )
+
+        highest_expense = report.get("highest_expense")
+        if isinstance(highest_expense, dict):
+            highest_amount = highest_expense.get("amount_minor")
+            description = highest_expense.get("description", "")
+            if isinstance(highest_amount, int):
+                lines.append(
+                    f"Highest expense: {_format_money(highest_amount, currency)}"
+                    + (f" - {description}" if isinstance(description, str) and description else "")
+                )
+
+        debt_values = (
+            "outstanding_debt_minor",
+            "outstanding_credit_minor",
+            "borrowed_principal_minor",
+            "repaid_principal_minor",
+            "lent_principal_minor",
+            "collected_principal_minor",
+        )
+        amounts = {key: report.get(key, 0) for key in debt_values}
+        if not all(_is_minor_amount(value) for value in amounts.values()):
+            continue
+        lines.extend(
+            [
+                "Debt & credit:",
+                f"  Outstanding debt: {_format_money(amounts['outstanding_debt_minor'], currency)}",
+                f"  Outstanding credit: {_format_money(amounts['outstanding_credit_minor'], currency)}",
+                f"  Principal borrowed: {_format_money(amounts['borrowed_principal_minor'], currency)}",
+                f"  Principal repaid: {_format_money(amounts['repaid_principal_minor'], currency)}",
+                f"  Principal lent: {_format_money(amounts['lent_principal_minor'], currency)}",
+                f"  Principal collected: {_format_money(amounts['collected_principal_minor'], currency)}",
+            ]
+        )
+    return "\n".join(lines)
+
+
+def _split_report_text(report_text: str, max_characters: int = 3600) -> list[str]:
+    chunks: list[str] = []
+    current = ""
+    for line in report_text.splitlines():
+        if len(line) > max_characters:
+            if current:
+                chunks.append(current)
+                current = ""
+            for offset in range(0, len(line), max_characters):
+                chunks.append(line[offset : offset + max_characters])
+            continue
+        candidate = f"{current}\n{line}" if current else line
+        if len(candidate) > max_characters:
+            chunks.append(current)
+            current = line
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    return chunks or [""]
+
+
+_REPORT_TITLES = {
+    "today": "Today's financial report",
+    "last7": "Last 7 days' financial report",
+    "last30": "Last 30 days' financial report",
+}
+
+
+async def _show_summary(message: Message, api: BackendApiClient, period: str) -> None:
     if not await _require_private(message):
         return
-    user = message.from_user
     try:
-        result = await api.summary(user.id, period)
+        result = await api.summary(message.from_user.id, period)
     except BackendApiError as error:
         await message.answer(str(error))
         return
-
-    timezone = result.get("timezone", "UTC")
-    try:
-        zone = ZoneInfo(timezone)
-    except (ValueError, TypeError):
-        zone = ZoneInfo("UTC")
-
-    lines = [f"{title} ({timezone})"]
-    totals = result.get("totals", [])
-    if isinstance(totals, list) and totals:
-        lines.append("\nTotals:")
-        for item in totals:
-            if not isinstance(item, dict):
-                continue
-            currency = item.get("currency_code")
-            amount = item.get("amount_minor")
-            transaction_type = item.get("transaction_type")
-            count = item.get("count")
-            if isinstance(currency, str) and isinstance(amount, int) and isinstance(transaction_type, str):
-                lines.append(f"- {transaction_type.title()}: {_format_money(amount, currency)} ({count} entries)")
-    else:
-        lines.append("\nNo income or expenses in this period.")
-
-    transactions = result.get("transactions", [])
-    if isinstance(transactions, list) and transactions:
-        lines.append("\nRecent entries:")
-        for item in transactions[:20]:
-            if not isinstance(item, dict):
-                continue
-            currency = item.get("currency_code")
-            amount = item.get("amount_minor")
-            transaction_type = item.get("transaction_type")
-            description = item.get("description", "")
-            timestamp = item.get("transaction_date")
-            if not isinstance(currency, str) or not isinstance(amount, int) or not isinstance(transaction_type, str):
-                continue
-            try:
-                date_text = str(timestamp)
-                date_text = datetime.fromisoformat(date_text.replace("Z", "+00:00")).astimezone(zone).strftime("%b %d %H:%M")
-            except (TypeError, ValueError):
-                date_text = ""
-            lines.append(f"- {date_text} {transaction_type}: {_format_money(amount, currency)} — {description}")
-    await message.answer("\n".join(lines)[:4000])
+    chunks = _split_report_text(_format_financial_report(result, _REPORT_TITLES[period]))
+    for index, chunk in enumerate(chunks):
+        await message.answer(
+            chunk,
+            reply_markup=_report_keyboard(period) if index == 0 else None,
+        )
 
 
 @router.message(Command("today", ignore_case=True))
 async def today(message: Message, api: BackendApiClient) -> None:
-    await _show_summary(message, api, "today", "Today's transactions")
+    await _show_summary(message, api, "today")
 
 
 @router.message(Command("l7", ignore_case=True))
 async def last_7_days(message: Message, api: BackendApiClient) -> None:
-    await _show_summary(message, api, "last7", "Last 7 days")
+    await _show_summary(message, api, "last7")
 
 
 @router.message(Command("l30", ignore_case=True))
 async def last_30_days(message: Message, api: BackendApiClient) -> None:
-    await _show_summary(message, api, "last30", "Last 30 days")
+    await _show_summary(message, api, "last30")
+
+
+@router.callback_query(F.data.startswith("report:"))
+async def navigate_financial_report(callback: CallbackQuery, api: BackendApiClient) -> None:
+    period = (callback.data or "").split(":", 1)[-1]
+    if period not in _REPORT_TITLES:
+        await callback.answer("Invalid report period", show_alert=True)
+        return
+    if isinstance(callback.message, Message) and callback.message.chat.type != "private":
+        await callback.answer("Open reports in a private chat with the bot.", show_alert=True)
+        return
+    try:
+        result = await api.summary(callback.from_user.id, period)
+    except BackendApiError as error:
+        await callback.answer("Report could not be loaded", show_alert=True)
+        if isinstance(callback.message, Message):
+            await callback.message.answer(str(error))
+        return
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        chunks = _split_report_text(_format_financial_report(result, _REPORT_TITLES[period]))
+        await callback.message.edit_text(
+            chunks[0],
+            reply_markup=_report_keyboard(period),
+        )
+        for chunk in chunks[1:]:
+            await callback.message.answer(chunk)
