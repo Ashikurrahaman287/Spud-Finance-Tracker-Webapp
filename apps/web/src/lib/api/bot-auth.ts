@@ -85,6 +85,10 @@ type BotApiDatabase = {
         };
         Returns: Json;
       };
+      bot_list_debt_credit_history: {
+        Args: { p_telegram_user_id: number; p_record_type: string };
+        Returns: Json;
+      };
       bot_get_financial_summary: {
         Args: { p_telegram_user_id: number; p_period: string };
         Returns: Json;

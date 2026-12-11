@@ -176,6 +176,9 @@ BEGIN
     OR has_function_privilege('anon', 'public.bot_get_transaction_categories(bigint,text)', 'EXECUTE')
     OR has_function_privilege('authenticated', 'public.bot_get_transaction_categories(bigint,text)', 'EXECUTE')
     OR NOT has_function_privilege('service_role', 'public.bot_get_transaction_categories(bigint,text)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.bot_list_debt_credit_history(bigint,text)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.bot_list_debt_credit_history(bigint,text)', 'EXECUTE')
+    OR NOT has_function_privilege('service_role', 'public.bot_list_debt_credit_history(bigint,text)', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.bot_get_financial_summary(bigint,text)', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.consume_bot_request_nonce(uuid,timestamptz)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Unexpected anonymous, authenticated read, or direct ledger privileges';

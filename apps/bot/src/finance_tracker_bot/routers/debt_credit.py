@@ -65,6 +65,7 @@ def _menu_keyboard(record_type: str) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [InlineKeyboardButton(text=f"Record money {verb}", callback_data=f"ob:record:{record_type}")],
             [InlineKeyboardButton(text=f"Outstanding {_kind_label(record_type).lower()}s", callback_data=f"ob:list:{record_type}")],
+            [InlineKeyboardButton(text="All records and history", callback_data=f"ob:past:{record_type}")],
         ]
     )
 
@@ -175,22 +176,37 @@ async def _refresh_list(
     state: FSMContext,
     api: BackendApiClient,
     record_type: str,
+    include_settled: bool = False,
 ) -> None:
     try:
-        data = await _load_menu_data(callback.from_user.id, record_type, api)
+        result = await api.debt_credit(
+            callback.from_user.id,
+            "past" if include_settled else "list",
+            record_type,
+        )
     except BackendApiError as error:
         await callback.answer("Could not load records", show_alert=True)
         if isinstance(callback.message, Message):
             await callback.message.answer(str(error))
         return
+    currency = result.get("currency_code")
+    timezone = result.get("timezone", "UTC")
+    records = result.get("records")
+    if not isinstance(currency, str) or not isinstance(records, list):
+        await callback.answer("Record list was invalid", show_alert=True)
+        return
     await state.clear()
-    await state.update_data(**data)
-    records = data["records"]
+    await state.update_data(
+        record_type=record_type,
+        currency_code=currency,
+        timezone=timezone if isinstance(timezone, str) else "UTC",
+        records=records,
+    )
     if not records:
         await callback.answer()
         await _answer_callback(
             callback,
-            f"No outstanding {_kind_label(record_type).lower()}s.",
+            f"No {'debt/credit records' if include_settled else f'outstanding {_kind_label(record_type).lower()}s'}.",
             _menu_keyboard(record_type),
         )
         return
@@ -202,16 +218,22 @@ async def _refresh_list(
         person = record.get("person_name")
         balance = record.get("balance_minor")
         currency = record.get("currency_code")
+        status = record.get("status")
         if (
             not isinstance(record_id, str)
             or not isinstance(person, str)
             or not isinstance(balance, int)
             or not isinstance(currency, str)
+            or not isinstance(status, str)
         ):
             continue
-        label = f"{person[:28]} · {_format_money(balance, currency)}"
+        suffix = _status_label(status) if status == "settled" else _format_money(balance, currency)
+        label = f"{person[:28]} · {suffix}"
         buttons.append(
-            [InlineKeyboardButton(text=label[:64], callback_data=f"ob:detail:{record_type}:{record_id}")]
+            [InlineKeyboardButton(
+                text=label[:64],
+                callback_data=f"ob:detail:{record_type}:{record_id}:{'past' if include_settled else 'list'}",
+            )]
         )
     buttons.append(
         [InlineKeyboardButton(text="Back", callback_data=f"ob:menu:{record_type}")]
@@ -219,7 +241,7 @@ async def _refresh_list(
     await callback.answer()
     await _answer_callback(
         callback,
-        f"Outstanding {_kind_label(record_type).lower()}s. Select one to view details:",
+        f"{'All' if include_settled else 'Outstanding'} {_kind_label(record_type).lower()} records. Select one to view details:",
         InlineKeyboardMarkup(inline_keyboard=buttons),
     )
 
@@ -231,6 +253,15 @@ async def list_obligations(callback: CallbackQuery, state: FSMContext, api: Back
         await callback.answer("Invalid request", show_alert=True)
         return
     await _refresh_list(callback, state, api, record_type)
+
+
+@router.callback_query(F.data.startswith("ob:past:"))
+async def list_all_obligations(callback: CallbackQuery, state: FSMContext, api: BackendApiClient) -> None:
+    record_type = (callback.data or "").rsplit(":", 1)[-1]
+    if record_type not in {"debt", "credit"}:
+        await callback.answer("Invalid request", show_alert=True)
+        return
+    await _refresh_list(callback, state, api, record_type, include_settled=True)
 
 
 @router.callback_query(F.data.startswith("ob:menu:"))
@@ -471,14 +502,20 @@ async def _load_record(
     return record if isinstance(record, dict) else None
 
 
-def _detail_keyboard(record_type: str, record_id: str, outstanding: int) -> InlineKeyboardMarkup:
+def _detail_keyboard(
+    record_type: str,
+    record_id: str,
+    outstanding: int,
+    include_settled: bool = False,
+) -> InlineKeyboardMarkup:
     rows = []
     if outstanding > 0:
         text = "Record repayment" if record_type == "debt" else "Record collection"
         action = "repay" if record_type == "debt" else "collect"
         rows.append([InlineKeyboardButton(text=text, callback_data=f"ob:{action}:{record_id}")])
     rows.append([InlineKeyboardButton(text="View history", callback_data=f"ob:history:{record_type}:{record_id}")])
-    rows.append([InlineKeyboardButton(text="Back to list", callback_data=f"ob:list:{record_type}")])
+    list_action = "past" if include_settled else "list"
+    rows.append([InlineKeyboardButton(text="Back to list", callback_data=f"ob:{list_action}:{record_type}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -516,9 +553,14 @@ def _format_detail(record: dict[str, object]) -> str | None:
 @router.callback_query(F.data.startswith("ob:detail:"))
 async def show_detail(callback: CallbackQuery, api: BackendApiClient) -> None:
     parts = (callback.data or "").split(":")
-    if len(parts) != 4 or parts[2] not in {"debt", "credit"}:
+    if (
+        len(parts) not in {4, 5}
+        or parts[2] not in {"debt", "credit"}
+        or (len(parts) == 5 and parts[4] not in {"list", "past"})
+    ):
         await callback.answer("Invalid request", show_alert=True)
         return
+    include_settled = len(parts) == 5 and parts[4] == "past"
     try:
         record = await _load_record(callback, api, parts[2], parts[3])
     except BackendApiError as error:
@@ -536,15 +578,24 @@ async def show_detail(callback: CallbackQuery, api: BackendApiClient) -> None:
         await callback.answer("Record details are unavailable", show_alert=True)
         return
     await callback.answer()
-    await _answer_callback(callback, text, _detail_keyboard(parts[2], record_id, balance))
+    await _answer_callback(
+        callback,
+        text,
+        _detail_keyboard(parts[2], record_id, balance, include_settled),
+    )
 
 
 @router.callback_query(F.data.startswith("ob:history:"))
 async def show_history(callback: CallbackQuery, api: BackendApiClient) -> None:
     parts = (callback.data or "").split(":")
-    if len(parts) != 4 or parts[2] not in {"debt", "credit"}:
+    if (
+        len(parts) not in {4, 5}
+        or parts[2] not in {"debt", "credit"}
+        or (len(parts) == 5 and parts[4] not in {"list", "past"})
+    ):
         await callback.answer("Invalid request", show_alert=True)
         return
+    include_settled = len(parts) == 5 and parts[4] == "past"
     try:
         result = await api.debt_credit(
             callback.from_user.id,
@@ -588,7 +639,12 @@ async def show_history(callback: CallbackQuery, api: BackendApiClient) -> None:
     await _answer_callback(
         callback,
         "\n".join(lines)[:4000],
-        _detail_keyboard(parts[2], parts[3], int(record.get("balance_minor", 0))),
+        _detail_keyboard(
+            parts[2],
+            parts[3],
+            int(record.get("balance_minor", 0)),
+            include_settled,
+        ),
     )
 
 

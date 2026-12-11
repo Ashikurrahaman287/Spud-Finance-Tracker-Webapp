@@ -247,6 +247,13 @@ BEGIN
      OR v_list->'record'->>'status' <> 'settled' THEN
     RAISE EXCEPTION 'Individual debt history or settled detail is unavailable';
   END IF;
+  v_list := public.bot_list_debt_credit_history(v_telegram_user_id, 'debt');
+  IF NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_list->'records') AS record
+    WHERE record->>'id' = v_debt_id::text AND record->>'status' = 'settled'
+  ) THEN
+    RAISE EXCEPTION 'Settled debt is missing from the all-records history list';
+  END IF;
   v_list := public.bot_get_debt_credit(v_other_telegram_user_id, 'debt', NULL, false);
   IF jsonb_array_length(v_list->'records') <> 0 THEN
     RAISE EXCEPTION 'One workspace can read another workspace debt records';

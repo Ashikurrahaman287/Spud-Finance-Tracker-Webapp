@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     return apiError(request, 'VALIDATION_ERROR', 'Invalid debt or credit request', 400);
   }
 
-  if (action === 'list' || action === 'detail' || action === 'history') {
+  if (action === 'list' || action === 'past' || action === 'detail' || action === 'history') {
     if (
       (action !== 'list' &&
         (typeof obligation_id !== 'string' || !UUID_PATTERN.test(obligation_id))) ||
@@ -56,17 +56,23 @@ export async function POST(request: Request) {
     ) {
       return apiError(request, 'VALIDATION_ERROR', 'Invalid debt or credit request', 400);
     }
-    const { data, error } = await auth.supabase.rpc('bot_get_debt_credit', {
-      p_telegram_user_id: telegram_user_id,
-      p_record_type: record_type,
-      p_obligation_id:
-        action === 'list'
-          ? null
-          : typeof obligation_id === 'string'
-            ? obligation_id
-            : null,
-      p_include_history: action === 'history' || include_history === true,
-    });
+    const { data, error } =
+      action === 'past'
+        ? await auth.supabase.rpc('bot_list_debt_credit_history', {
+            p_telegram_user_id: telegram_user_id,
+            p_record_type: record_type,
+          })
+        : await auth.supabase.rpc('bot_get_debt_credit', {
+            p_telegram_user_id: telegram_user_id,
+            p_record_type: record_type,
+            p_obligation_id:
+              action === 'list'
+                ? null
+                : typeof obligation_id === 'string'
+                  ? obligation_id
+                  : null,
+            p_include_history: action === 'history' || include_history === true,
+          });
     if (error)
       return apiError(request, 'CONFLICT', 'Debt or credit records could not be loaded', 409);
     return success(request, data);
