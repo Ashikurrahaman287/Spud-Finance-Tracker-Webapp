@@ -46,6 +46,7 @@ DECLARE
   v_opened_on date := timezone('Asia/Dhaka', now())::date - 1;
   v_debt_id uuid;
   v_credit_id uuid;
+  v_debt_counterparty_account_id uuid;
   v_result jsonb;
   v_duplicate jsonb;
   v_summary jsonb;
@@ -95,6 +96,42 @@ BEGIN
       AND a.account_type = 'other_asset' AND a.account_class = 'asset' AND NOT a.is_active
   ) THEN
     RAISE EXCEPTION 'Debt and credit counterpart ledger accounts were not created correctly';
+  END IF;
+
+  SELECT counterparty_account_id INTO v_debt_counterparty_account_id
+  FROM public.debt_credit_records WHERE id = v_debt_id;
+  v_unexpected_success := false;
+  BEGIN
+    UPDATE public.financial_accounts SET is_active = true
+    WHERE id = v_debt_counterparty_account_id;
+    v_unexpected_success := true;
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+  IF v_unexpected_success THEN
+    RAISE EXCEPTION 'A system-managed debt account was activated';
+  END IF;
+
+  UPDATE public.financial_accounts SET is_active = false
+  WHERE id = v_cash_account_id;
+  v_unexpected_success := false;
+  BEGIN
+    PERFORM public.bot_settle_debt_credit(
+      v_telegram_user_id, v_debt_id, 1, 0, 0, v_today,
+      'a0000000-0000-4000-8000-000000000013'
+    );
+    v_unexpected_success := true;
+  EXCEPTION WHEN SQLSTATE 'P0002' THEN
+    NULL;
+  END;
+  UPDATE public.financial_accounts SET is_active = true
+  WHERE id = v_cash_account_id;
+  IF v_unexpected_success
+     OR EXISTS (
+       SELECT 1 FROM public.debt_credit_events
+       WHERE idempotency_key = 'a0000000-0000-4000-8000-000000000013'
+     ) THEN
+    RAISE EXCEPTION 'Settlement with an inactive cash account was not rejected atomically';
   END IF;
 
   IF (SELECT count(*) FROM public.transactions
