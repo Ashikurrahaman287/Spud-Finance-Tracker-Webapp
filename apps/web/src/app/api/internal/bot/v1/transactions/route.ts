@@ -31,6 +31,11 @@ export async function POST(request: Request) {
     typeof transaction_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(transaction_date)
       ? new Date(`${transaction_date}T00:00:00.000Z`)
       : null;
+  const isValidTransactionDate =
+    parsedDate !== null &&
+    Number.isFinite(parsedDate.getTime()) &&
+    typeof transaction_date === 'string' &&
+    parsedDate.toISOString().slice(0, 10) === transaction_date;
   if (
     typeof telegram_user_id !== 'number' ||
     !Number.isSafeInteger(telegram_user_id) ||
@@ -44,8 +49,7 @@ export async function POST(request: Request) {
     category.length > 80 ||
     typeof description !== 'string' ||
     description.length > 500 ||
-    parsedDate === null ||
-    parsedDate.toISOString().slice(0, 10) !== transaction_date ||
+    !isValidTransactionDate ||
     typeof draft_id !== 'string' ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft_id)
   ) {
