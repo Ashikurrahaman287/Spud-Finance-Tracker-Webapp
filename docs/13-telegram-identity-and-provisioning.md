@@ -2,7 +2,7 @@
 
 ## Account Creation Boundary
 
-Users may create accounts through the website with Supabase email/password sign-up and email OTP verification. Telegram identity remains a separate, optional association that users link from an authenticated web session. Telegram usernames are never authentication factors.
+Users may create accounts through the website with passwordless Supabase email OTP sign-up. Telegram identity remains a separate, optional association that users link from an authenticated web session. Telegram usernames are never authentication factors. This current behavior conflicts with `TASK/Task07`'s Telegram-only account-creation requirement and must be reconciled before public launch.
 
 The immutable external identity is the positive `telegram_user_id` `BIGINT`. `telegram_username`, first name, and last name are mutable display metadata. A Telegram identity is unique across the `telegram_accounts` table and active association is enforced in provisioning and pairing operations.
 

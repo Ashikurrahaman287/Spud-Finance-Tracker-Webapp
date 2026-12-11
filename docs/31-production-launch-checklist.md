@@ -19,7 +19,7 @@ This is the ordered operator checklist for moving Finance Tracker toward product
 - [ ] Keep Telegram out of scope for public financial use until its hosted security and workflows are verified.
 - [ ] Decide which account onboarding flow the public web app will use.
 
-**Current blocker:** website email/password sign-up with email OTP is implemented, but has not been verified against the hosted Supabase project. Configure the confirmation email template, production SMTP, redirect allow-list, and account onboarding, then test the full flow before inviting the public. Telegram pairing remains optional and does not create website accounts.
+**Current blocker:** website passwordless email OTP sign-up is implemented locally but has not been verified against a confirmed hosted Supabase project. The current website registration flow conflicts with `TASK/Task07`'s Telegram-only account-creation rule. Resolve that product policy, configure the confirmation email template, production SMTP, redirect allow-list, and onboarding, then test before inviting users.
 
 ### 2. Check local workspace and tests
 

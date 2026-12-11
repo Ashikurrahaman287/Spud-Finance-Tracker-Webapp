@@ -3,6 +3,8 @@
 **Status checked:** 2026-12-01  
 **Scope:** Repository and disposable-test configuration only. No hosted project was created or linked, no credentials were supplied, and no migration was applied to Supabase.
 
+> **Historical snapshot:** This document records the repository state on 2026-12-01. Its migration count, authentication implementation notes, and bot API status have since changed. For current deployment targets, environment requirements, migration inventory, and readiness, use [Production Environment Setup and Deployment Preparation](./34-production-environment-setup.md). No Supabase project has been confirmed as the production target.
+
 ## Project Details
 
 | Item | Current state |

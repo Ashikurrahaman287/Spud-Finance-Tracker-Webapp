@@ -4,7 +4,7 @@ Finance Tracker is a pnpm monorepo containing a Next.js web application, the exi
 
 > **Before public financial use:** local web and bot checks do not verify your hosted Supabase project or Vercel secrets. Telegram pairing and finance commands require migration `20261201001000` plus matching server-only Vercel variables and hosted end-to-end testing. See the [development and deployment guide](docs/30-development-and-deployment-guide.md) and [production launch checklist](docs/31-production-launch-checklist.md).
 
-Website account registration is available at `/register` with Supabase email/password and email OTP verification. It requires migration `20261201001100` and a configured Supabase confirmation email template and SMTP provider; hosted signup has not yet been verified.
+Website account registration is available at `/register` with passwordless Supabase email OTP. It requires migration `20261201001100` and a configured Supabase confirmation email template and SMTP provider; hosted signup has not yet been verified. This web registration flow conflicts with the Telegram-only creation rule in `TASK/Task07` and needs an owner decision before production.
 
 ## Quick start (Windows PowerShell)
 
@@ -42,6 +42,7 @@ pnpm exec supabase config validate
 
 - [Development, Vercel deployment, Supabase setup, and Docker bot guide](docs/30-development-and-deployment-guide.md)
 - [Ordered production launch checklist](docs/31-production-launch-checklist.md)
+- [Production environment setup and deployment preparation](docs/34-production-environment-setup.md)
 - [Repository structure](docs/07-repository-structure.md)
 - [Supabase infrastructure and safe migration workflow](docs/09-supabase-infrastructure.md)
 - [Authentication implementation and current limitations](docs/11-authentication-implementation.md)
@@ -50,7 +51,7 @@ pnpm exec supabase config validate
 ## Current status
 
 - Frontend lint, TypeScript check, and Next.js production build pass locally.
-- Supabase migrations are present; no hosted development or production project is linked.
+- Supabase migrations are present; no intended Spud Finance hosted project is confirmed. The authenticated CLI account lists projects, but none is identified as this application's target.
 - The Telegram Serverless app at `apps/telegram-serverless` now has a Mini App-based registration flow and server-side Supabase Auth integration, but requires hosted public config, hosted SMTP, and a session-storage security review before use. The existing Python polling bot remains intact. See its [project and deployment guide](apps/telegram-serverless/README.md).
 - Telegram pairing, signed `/Debt` and `/Income` commands, and `/Today`, `/L7`, and `/L30` summaries require migration `20261201001000` plus matching server-only Vercel secrets. `/Debt` is recorded as an expense; true debt/loan balances and bot transfers are unsupported.
 - No production deployment has been performed or approved.

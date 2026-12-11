@@ -8,3 +8,9 @@
 6. [API Architecture](06-api-architecture.md)
 7. [Repository Structure](07-repository-structure.md)
 8. [Development Roadmap](08-development-roadmap.md)
+
+## Release and Operations
+
+- [Development and Deployment Guide](30-development-and-deployment-guide.md)
+- [Production Launch Checklist](31-production-launch-checklist.md)
+- [Production Environment Setup and Deployment Preparation](34-production-environment-setup.md)

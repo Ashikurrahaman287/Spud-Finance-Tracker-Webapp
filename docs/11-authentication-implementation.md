@@ -1,7 +1,7 @@
 # Authentication Implementation
 
 **Status checked:** 2026-12-01  
-**Scope:** Email/password UI and server-verified Supabase Auth sessions. No hosted project is configured, so provider-backed end-to-end testing remains pending.
+**Scope:** Passwordless email OTP UI and server-verified Supabase Auth sessions. Hosted provider-backed end-to-end testing remains pending; no intended hosted project is confirmed.
 
 ## Architecture
 
@@ -16,8 +16,8 @@
 
 | Route | Behavior |
 | --- | --- |
-| `/register` | Supabase email/password sign-up. Email confirmation uses a one-time email code verified with `verifyOtp`; the verified user profile is created through self-scoped RLS, then the user proceeds to workspace onboarding. |
-| `/login` | Supabase email/password sign-in with generic credential/verification errors and a fixed redirect to `/dashboard`. No request-controlled redirect target is accepted. |
+| `/register` | Supabase passwordless email OTP sign-up. Email confirmation uses a one-time email code verified with `verifyOtp`; the verified user profile is created through self-scoped RLS, then the user proceeds to workspace onboarding. |
+| `/login` | Supabase passwordless email OTP sign-in with generic verification errors and a fixed redirect to `/dashboard`. No request-controlled redirect target is accepted. |
 | `/auth/callback` | Exchanges the PKCE code, verifies claims, retrieves the user, idempotently upserts the user's own profile through RLS, and allows only `/dashboard`, `/onboarding`, or `/reset-password` as a destination. Error details and codes are not rendered or logged. |
 | `/forgot-password` | Requests a Supabase email recovery link with an internal callback target and generic account-existence-safe confirmation. |
 | `/reset-password` | Request-rendered route; requires a verified session before showing the password update form. Successful reset signs out and returns to login. |
@@ -58,7 +58,7 @@ The registration page calls `signUp()` and then verifies the emailed code with `
 
 Remove `{{ .ConfirmationURL }}`, `{{ .TokenHash }}`, and any sign-in/confirmation link button from this **Confirm signup** template. Save the template, then submit a fresh sign-up or resend its confirmation code. No Vercel redeploy is needed for an email-template-only change. The confirmation link template is separate from the **Magic Link** template; changing Magic Link alone does not fix signup confirmation emails.
 
-If OTP verification succeeds but profile setup fails, verify that migration `20261201001100_email_signup_profiles.sql` is applied to that same Supabase project. The email account is already confirmed; do not sign up repeatedly or keep reusing the consumed OTP. After the migration and app code are deployed, the user can sign in with the same email/password and retry profile initialization before continuing to onboarding.
+If OTP verification succeeds but profile setup fails, verify that migration `20261201001100_email_signup_profiles.sql` is applied to that same Supabase project. The email account is already confirmed; do not sign up repeatedly or keep reusing the consumed OTP. After the migration and app code are deployed, the user can sign in with the same email and request a new OTP to retry profile initialization before continuing to onboarding.
 
 ## Security Notes
 
