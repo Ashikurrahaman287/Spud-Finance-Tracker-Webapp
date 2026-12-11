@@ -5,6 +5,17 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+type TransactionHistoryRow = {
+  id: string;
+  transaction_type: string;
+  amount_minor: number;
+  currency_code: string;
+  transaction_date: string;
+  description: string | null;
+  status: string;
+  source: string;
+  transaction_splits?: { category_id: string }[];
+};
 
 function localMidnightUtc(date: string, timezone: string): string {
   const [year, month, day] = date.split("-").map(Number);
@@ -65,7 +76,13 @@ export async function GET(request: Request) {
 
   const workspace = membership.workspaces as { timezone?: string } | null;
   const timezone = workspace?.timezone || "UTC";
-  let query = supabase.from("transactions").select("id,transaction_type,amount_minor,currency_code,transaction_date,description,status,source", { count: "exact" }).eq("workspace_id", membership.workspace_id);
+  const transactionFields = "id,transaction_type,amount_minor,currency_code,transaction_date,description,status,source";
+  let query = supabase.from("transactions").select(
+    categoryId
+      ? `${transactionFields},transaction_splits!inner(category_id)`
+      : transactionFields,
+    { count: "exact" },
+  ).eq("workspace_id", membership.workspace_id);
   if (type) query = query.eq("transaction_type", type);
   if (status) query = query.eq("status", status);
   if (from) query = query.gte("transaction_date", localMidnightUtc(from, timezone));
@@ -75,18 +92,7 @@ export async function GET(request: Request) {
     query = query.lt("transaction_date", localMidnightUtc(nextDay, timezone));
   }
   if (search) query = query.ilike("description", `%${search.replace(/[%_,]/g, "")}%`);
-  if (categoryId) {
-    const { data: splits, error: splitError } = await supabase
-      .from("transaction_splits")
-      .select("transaction_id")
-      .eq("workspace_id", membership.workspace_id)
-      .eq("category_id", categoryId)
-      .limit(5000);
-    if (splitError) return apiError(request, "INTERNAL_ERROR", "Transaction categories could not be filtered", 500);
-    const transactionIds = [...new Set((splits ?? []).map((split) => split.transaction_id))];
-    if (transactionIds.length === 0) return success(request, { items: [], next_cursor: null, limit });
-    query = query.in("id", transactionIds);
-  }
+  if (categoryId) query = query.eq("transaction_splits.category_id", categoryId);
   if (sort === "oldest") query = query.order("transaction_date", { ascending: true }).order("id", { ascending: true });
   else if (sort === "highest") query = query.order("amount_minor", { ascending: false }).order("id", { ascending: false });
   else if (sort === "lowest") query = query.order("amount_minor", { ascending: true }).order("id", { ascending: true });
@@ -109,7 +115,7 @@ export async function GET(request: Request) {
   }
   const { data, error } = await query;
   if (error) return apiError(request, "INTERNAL_ERROR", "Transactions could not be retrieved", 500);
-  const items = (data ?? []).slice(0, limit);
+  const items = ((data ?? []) as unknown as TransactionHistoryRow[]).slice(0, limit);
   const transactionIds = items.map((item) => item.id);
   const categoryNames = new Map<string, Set<string>>();
   if (transactionIds.length > 0) {
@@ -137,10 +143,14 @@ export async function GET(request: Request) {
       }
     }
   }
-  const itemsWithCategories = items.map((item) => ({
-    ...item,
-    category_names: [...(categoryNames.get(item.id) ?? [])],
-  }));
+  const itemsWithCategories = items.map((item) => {
+    const transaction = { ...item };
+    delete transaction.transaction_splits;
+    return {
+      ...transaction,
+      category_names: [...(categoryNames.get(item.id) ?? [])],
+    };
+  });
   const last = items.at(-1);
   const cursorValue = last
     ? sort === "highest" || sort === "lowest"
