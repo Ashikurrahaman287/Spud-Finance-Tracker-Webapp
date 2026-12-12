@@ -1,7 +1,7 @@
-export const SUPABASE_URL = 'REPLACE_WITH_HOSTED_SUPABASE_HTTPS_URL';
-export const SUPABASE_PUBLISHABLE_KEY = 'REPLACE_WITH_SUPABASE_PUBLISHABLE_KEY';
-export const BACKEND_API_BASE_URL = 'REPLACE_WITH_VERCEL_HTTPS_ORIGIN';
-export const TELEGRAM_MINI_APP_URL = 'REPLACE_WITH_TGCLOUD_MINI_APP_URL';
+export const SUPABASE_URL = 'https://lxydtwjlxswybtaidifb.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_AjcIQZ_9ohbwLIX9zmEjlA_lZjfS_87';
+export const BACKEND_API_BASE_URL = 'https://spud-finance-tracker-webapp.vercel.app/';
+export const TELEGRAM_MINI_APP_URL = 'https://t.me/SPUDFNCTRACKER_2026_BOT/SPUDFNC';
 
 export function hasSupabasePublicConfig() {
   return (
