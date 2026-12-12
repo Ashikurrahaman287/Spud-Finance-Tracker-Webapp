@@ -189,12 +189,12 @@ test('credit creation preserves due-date and principal flow without turning prin
   await state.workflows.handleMessage(77, '250', 402);
   await state.workflows.handleMessage(77, 'Books', 403);
   await state.workflows.handleMessage(77, 'today', 404);
-  await state.workflows.handleMessage(77, 'none', 405);
+  await state.workflows.handleMessage(77, 'today', 405);
   assert.match(await state.workflows.handleMessage(77, 'yes', 406), /Credit recorded/);
   assert.equal(state.writes[0][0], 'create_obligation');
   assert.equal(state.writes[0][1].recordType, 'credit');
   assert.equal(state.writes[0][1].amount, '250');
-  assert.equal(state.writes[0][1].dueOn, null);
+  assert.equal(state.writes[0][1].dueOn, '2026-12-11');
 });
 
 test('obligation history uses Vercel event data and workspace timezone formatting', async () => {

@@ -227,7 +227,7 @@ export function createFinanceWorkflows({ api, drafts, nowSeconds = () => Math.fl
       return 'Send a due date as YYYY-MM-DD, or send none.';
     }
     if (draft.step === 'due_on') {
-      const dueOn = /^none$/i.test(text) ? null : parseDate(text, draft.context.timezone);
+      const dueOn = /^none$/i.test(text) ? null : parseDate(text, draft.context.timezone, new Date(nowSeconds() * 1000));
       if (text && !/^none$/i.test(text) && !dueOn) return 'Enter a valid date or send none.';
       if (dueOn && dueOn < draft.openedOn) return 'Due date cannot be before the opening date.';
       draft.dueOn = dueOn;
