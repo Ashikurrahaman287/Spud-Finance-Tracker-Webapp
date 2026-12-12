@@ -6,6 +6,7 @@ import test from 'node:test';
 import typescript from 'typescript';
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const supabaseRoot = path.resolve(webRoot, '..', '..', 'supabase');
 const configPath = path.join(webRoot, 'src', 'lib', 'supabase', 'config.ts');
 const source = await readFile(configPath, 'utf8');
 const { outputText } = typescript.transpileModule(source, {
@@ -93,6 +94,16 @@ test('canonical app URL must be an origin and uses the same-origin fallback when
 
   process.env.NEXT_PUBLIC_APP_URL = 'https://finance.example';
   assert.equal(config.getPublicAppUrl('https://preview.example'), 'https://finance.example');
+});
+
+test('local Supabase Magic Link email template sends the OTP expected by web login', async () => {
+  const supabaseConfig = await readFile(path.join(supabaseRoot, 'config.toml'), 'utf8');
+  const magicLinkTemplate = await readFile(path.join(supabaseRoot, 'templates', 'magic_link.html'), 'utf8');
+  const magicLinkConfig = supabaseConfig.split('[auth.email.template.magic_link]')[1]?.split(/^\[/m)[0] ?? '';
+
+  assert.match(magicLinkConfig, /content_path\s*=\s*"\.\/supabase\/templates\/magic_link\.html"/);
+  assert.match(magicLinkTemplate, /\{\{\s*\.Token\s*\}\}/);
+  assert.doesNotMatch(magicLinkTemplate, /ConfirmationURL|TokenHash/);
 });
 
 test('Next server startup validates required config but build instrumentation does not', (t) => {

@@ -1,11 +1,11 @@
 # Authentication Implementation
 
-**Status checked:** 2026-12-01  
+**Status checked:** 2026-12-12  
 **Scope:** Passwordless email OTP UI and server-verified Supabase Auth sessions. Hosted provider-backed end-to-end testing remains pending; no intended hosted project is confirmed.
 
 ## Architecture
 
-- Supabase Auth owns passwords, credential verification, sessions, confirmation links, and recovery tokens. The app stores no password or password hash.
+- Supabase Auth owns email verification and sessions. The web app uses passwordless email OTP and stores no password or password hash.
 - `@supabase/ssr` provides separate browser and request-scoped server clients using the public project URL and publishable key.
 - `src/proxy.ts` is the Next.js 16 session-refresh proxy. It calls `auth.getClaims()` and passes refreshed cookies/headers through. It uses `Cache-Control: private, no-store` on protected paths.
 - The protected route-group layout independently calls `auth.getClaims()` and redirects unauthenticated requests. Proxy matching is not the authorization boundary; server layouts, Route Handlers, and RLS enforce access themselves.
@@ -16,14 +16,13 @@
 
 | Route | Behavior |
 | --- | --- |
-| `/register` | Supabase passwordless email OTP sign-up. Email confirmation uses a one-time email code verified with `verifyOtp`; the verified user profile is created through self-scoped RLS, then the user proceeds to workspace onboarding. |
-| `/login` | Supabase passwordless email OTP sign-in with generic verification errors and a fixed redirect to `/dashboard`. No request-controlled redirect target is accepted. |
-| `/auth/callback` | Exchanges the PKCE code, verifies claims, retrieves the user, idempotently upserts the user's own profile through RLS, and allows only `/dashboard`, `/onboarding`, or `/reset-password` as a destination. Error details and codes are not rendered or logged. |
-| `/forgot-password` | Requests a Supabase email recovery link with an internal callback target and generic account-existence-safe confirmation. |
-| `/reset-password` | Request-rendered route; requires a verified session before showing the password update form. Successful reset signs out and returns to login. |
-| `/dashboard`, `/accounts`, `/transactions`, `/settings` | Protected placeholder pages only; no finance data/features. |
+| `/register` | Calls `signInWithOtp` with `shouldCreateUser: true`, verifies the numeric email code with `verifyOtp({ type: "email" })`, initializes the caller's profile, and continues to workspace onboarding. |
+| `/login` | Calls `signInWithOtp` with `shouldCreateUser: false`, verifies the numeric email code, initializes/retrieves the caller's profile, and continues to onboarding or the dashboard. The response is generic and does not accept a redirect target. |
+| `/auth/callback` | Exchanges an Auth PKCE code, verifies claims, and initializes the signed-in user's own profile. Callback destinations are allow-listed. |
+| `/forgot-password`, `/reset-password` | Legacy URLs redirect to `/login?status=passwordless-only`; password recovery and password updates are not offered. |
+| Protected pages | Server-rendered pages independently verify Auth claims; data access is constrained by user sessions and RLS. |
 
-Password validation requires at least 12 characters with lowercase, uppercase, digit, and symbol. The Supabase Confirm signup email template must render `{{ .Token }}` so users receive the OTP accepted by the registration screen. Email recovery links require the Auth redirect allow-list to include the callback URL. The `auth.users` UUID is the profile ID; profile creation is application-managed because no database trigger exists. Workspace/account setup happens in the protected onboarding flow after verification.
+The `auth.users` UUID is the profile ID. The authenticated-only `ensure_authenticated_profile()` RPC creates only the caller's profile; workspace/account setup occurs in the protected onboarding flow after verification. Both email templates used by the UI must deliver codes: **Confirm signup** for registration and **Magic Link** for existing-user login.
 
 ## Session and Cookie Handling
 
@@ -32,7 +31,7 @@ Password validation requires at least 12 characters with lowercase, uppercase, d
 - Protected routes are forced to request-render with `cookies()`; no private route is statically prerendered when build-time environment variables are absent.
 - The Proxy matcher covers the protected route paths and reset route. Each protected server layout still verifies claims, so a matcher omission cannot grant access.
 - No open redirect parameter is used. Callback routing is allow-listed in code.
-- After a recovery password update, the current client calls Supabase `signOut()`. Supabase documents password changes as a session-terminating security event, but other-device/session behavior has not been verified against this unconfigured project. Default Supabase sessions otherwise remain active until sign-out or another configured termination event; hosted session timebox/inactivity/single-session controls require project-level review, and some controls are plan-dependent.
+- Default Supabase sessions otherwise remain active until sign-out or another configured termination event; hosted session timebox/inactivity/single-session controls require project-level review, and some controls are plan-dependent.
 
 ## Configuration
 
@@ -43,11 +42,11 @@ Copy `apps/web/.env.example` to ignored `apps/web/.env.local` after creating the
 - `NEXT_PUBLIC_APP_URL`: optional canonical HTTPS origin for email-change redirects; local development can fall back to the current origin.
 - `SUPABASE_SECRET_KEY`: server-only key used only by the signed bot API's privileged RPC client. The legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted only as a fallback when this variable is absent. Neither key is used by browser clients or normal session-scoped data access.
 
-The local `supabase/config.toml` enables email sign-ups and confirmation, configures a 12-character mixed-complexity password policy, a six-digit OTP, and a 60-second resend interval, and allows `http://localhost:3000/auth/callback`. The hosted project needs equivalent Auth provider, confirmation, OTP email template, password, SMTP, and redirect settings configured manually in its Dashboard. The project is not currently linked. Configure a production-grade SMTP sender before public release; no vendor or paid service has been selected.
+The local `supabase/config.toml` enables email signup and confirmation, configures a six-digit OTP and a 60-second resend interval, and allows `http://localhost:3000/auth/callback`. It configures separate OTP-only templates for signup confirmation and Magic Link login. The hosted project does not inherit local configuration: its Auth provider, both email templates, SMTP, Site URL, and redirect allow-list require manual Dashboard configuration. The production SMTP sender and hosted project are not confirmed.
 
-### Fixing a signup email that contains a sign-in link
+### OTP email templates
 
-The registration page calls `signUp()` and then verifies the emailed code with `verifyOtp({ type: "signup" })`. Production Supabase does not read the repository's local HTML template automatically. In the intended Supabase project's Dashboard, open **Authentication → Email Templates → Confirm signup** and replace the body with an OTP-only message, for example:
+The web form requests both registration and login codes through `signInWithOtp`, but Supabase uses different templates. Registration uses **Confirm signup**; login uses **Magic Link**. Both templates must contain `{{ .Token }}` and must not require a link click because the UI accepts only a numeric code. The repository config sets the local templates, but production Supabase does not read these files automatically. In the intended project's Dashboard, configure both templates with OTP-only content, for example:
 
 ```html
 <h2>Confirm your email</h2>
@@ -56,33 +55,31 @@ The registration page calls `signUp()` and then verifies the emailed code with `
 <p>If you did not request an account, you can ignore this email.</p>
 ```
 
-Remove `{{ .ConfirmationURL }}`, `{{ .TokenHash }}`, and any sign-in/confirmation link button from this **Confirm signup** template. Save the template, then submit a fresh sign-up or resend its confirmation code. No Vercel redeploy is needed for an email-template-only change. The confirmation link template is separate from the **Magic Link** template; changing Magic Link alone does not fix signup confirmation emails.
+Remove `{{ .ConfirmationURL }}`, `{{ .TokenHash }}`, and any sign-in/confirmation link button from **both** templates. Save the templates, then request fresh codes. No Vercel redeploy is needed for email-template-only changes. A wrong Confirm signup template breaks registration; a wrong Magic Link template breaks login even when the Auth API request succeeds.
 
 If OTP verification succeeds but profile setup fails, verify that migration `20261201001100_email_signup_profiles.sql` is applied to that same Supabase project. The email account is already confirmed; do not sign up repeatedly or keep reusing the consumed OTP. After the migration and app code are deployed, the user can sign in with the same email and request a new OTP to retry profile initialization before continuing to onboarding.
 
 ## Security Notes
 
-- Login, sign-up, reset, and callback display generic messages and do not disclose account existence or identity details.
+- Login and sign-up display generic messages and do not disclose account existence or identity details. Password reset routes are disabled redirects.
 - `ensure_authenticated_profile()` is an authenticated-only, security-definer RPC that requires the caller's verified Supabase email and inserts only that caller's profile. It cannot accept another user's ID. Callback uses metadata only for the user who owns the verified session and preserves an existing name when metadata is absent.
-- Password recovery tokens are handled by Supabase Auth and are not written to app tables or logs.
 - Client user IDs, form IDs, URL IDs, and editable JWT metadata are not used as identity.
 - Database RLS remains authoritative for profile and workspace data. Public sign-up creates only the authenticated user's own profile; workspace initialization remains behind the existing onboarding RPC.
 - Telegram linking remains an optional signed-in workflow using immutable Telegram numeric IDs; Telegram usernames are not authentication factors.
 
 ## Verification and Known Limitations
 
-Verified locally:
+Verified locally on 2026-12-12:
 
 - `pnpm lint`, `pnpm typecheck`, and `pnpm build` pass with `@supabase/ssr` installed.
-- The public registration route renders, while protected routes remain server-verified and dynamic.
-- Server/client configuration fails closed when project URL/key are missing; no `.env.local` or real credentials are present.
-- With no Supabase environment variables, `/register`, `/login`, `/forgot-password`, and `/reset-password` return HTTP 200, and an unauthenticated `/dashboard` request redirects to `/login`.
-- Browser-side validation rejects malformed email, weak passwords, mismatched confirmation, and malformed OTP before Supabase requests.
+- Registration code delivery, OTP verification, profile creation, onboarding, workspace creation, and dashboard access succeeded against local Supabase with synthetic test data and Mailpit.
+- Logout returned to login; a direct dashboard request after logout redirected to login.
+- Supabase publishable-key configuration fails closed when required values are missing. No `.env.local` was created; local runtime values were process-scoped.
+- A local existing-user login request was reproduced: Supabase sent the default Magic Link email while the UI expected a numeric code. The local Magic Link template is now configured to send `{{ .Token }}` and has a regression test; its live retest is blocked because the local PostgREST image could not be pulled after restarting Supabase.
 
 Not verified against hosted Auth:
 
-- Registration, email delivery, email confirmation, login/session persistence, recovery email delivery, and password reset against Supabase Auth.
-- Provider rate limits, email templates, and actual redirect allow-list behavior.
-- Cross-user isolation is covered by the Task 05 SQL RLS tests, not by live hosted Auth sessions.
+- The updated Magic Link template against a restarted local stack, hosted registration/login, hosted SMTP delivery, provider rate limits, hosted redirect settings, and production session policies.
+- Cross-user isolation through hosted Auth sessions; only the local transactional RLS suite was run.
 
-Before enabling registration for public users, configure hosted email sign-up/confirmation, a `{{ .Token }}` Confirm signup template, production SMTP, password policy, and exact callback allow-list. Apply reviewed migrations to the intended project and test the full email OTP, profile, onboarding, sign-in, and recovery flow. Do not copy production credentials into local development.
+Before enabling public registration, configure hosted email signup/confirmation, OTP-only Confirm signup and Magic Link templates, production SMTP, the Auth Site URL, and the exact callback allow-list. Apply reviewed migrations to the intended project and test registration, login, profile, onboarding, logout, and session refresh against staging. Do not copy production credentials into local development.

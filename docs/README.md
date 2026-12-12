@@ -15,3 +15,4 @@
 - [Production Launch Checklist](31-production-launch-checklist.md)
 - [Production Environment Setup and Deployment Preparation](34-production-environment-setup.md)
 - [Telegram Serverless Feature-Parity Checklist](35-telegram-serverless-feature-parity.md)
+- [Vercel and Telegram Serverless Deployment Guide](36-vercel-and-telegram-serverless-deployment-guide.md)

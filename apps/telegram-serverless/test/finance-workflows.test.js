@@ -9,7 +9,7 @@ import {
   parseDate,
 } from '../tgcloud/lib/finance-workflows.js';
 
-function setup(apiOverrides = {}, now = 1_800_000_000) {
+function setup(apiOverrides = {}, now = Date.parse('2026-12-11T00:00:00Z') / 1000) {
   let currentTime = now;
   const flows = new Map();
   const writes = [];
@@ -129,7 +129,7 @@ test('conversation draft resumes in an independent workflow invocation', async (
       save: async (id, value) => state.flows.set(id, structuredClone(value)),
       delete: async (id) => state.flows.delete(id),
     },
-    nowSeconds: () => 1_800_000_000,
+    nowSeconds: () => Date.parse('2026-12-11T00:00:00Z') / 1000,
   });
   assert.match(await nextInvocation.handleMessage(77, '9.99', 211), /category by number/);
   assert.equal(state.flows.get(77).amountMinor, 999);

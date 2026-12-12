@@ -247,6 +247,10 @@ otp_expiry = 3600
 subject = "Confirm your Spud Finance Tracker account"
 content_path = "./supabase/templates/confirmation.html"
 
+[auth.email.template.magic_link]
+subject = "Your Spud Finance Tracker sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
 # Use a production-ready SMTP server
 # [auth.email.smtp]
 # enabled = true

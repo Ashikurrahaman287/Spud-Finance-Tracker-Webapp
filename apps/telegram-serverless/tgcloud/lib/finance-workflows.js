@@ -122,7 +122,7 @@ export function createFinanceWorkflows({ api, drafts, nowSeconds = () => Math.fl
       return 'Send a date as YYYY-MM-DD, or send today.';
     }
     if (draft.step === 'date') {
-      const date = parseDate(text, draft.context.timezone);
+      const date = parseDate(text, draft.context.timezone, new Date(nowSeconds() * 1000));
       if (!date) return 'Enter a valid date as YYYY-MM-DD, or send today.';
       draft.transactionDate = date;
       draft.step = 'confirm';
@@ -219,7 +219,7 @@ export function createFinanceWorkflows({ api, drafts, nowSeconds = () => Math.fl
       return 'Send the opening date as YYYY-MM-DD, or send today.';
     }
     if (draft.step === 'opened_on') {
-      const date = parseDate(text, draft.context.timezone);
+      const date = parseDate(text, draft.context.timezone, new Date(nowSeconds() * 1000));
       if (!date) return 'Enter a valid date as YYYY-MM-DD, or send today.';
       draft.openedOn = date;
       draft.step = 'due_on';
@@ -279,7 +279,7 @@ export function createFinanceWorkflows({ api, drafts, nowSeconds = () => Math.fl
       return 'Send the payment date as YYYY-MM-DD, or send today.';
     }
     if (draft.step === 'settlement_date') {
-      const date = parseDate(text, draft.context.timezone);
+      const date = parseDate(text, draft.context.timezone, new Date(nowSeconds() * 1000));
       if (!date) return 'Enter a valid date as YYYY-MM-DD, or send today.';
       draft.eventDate = date;
       draft.step = 'settlement_confirm';
