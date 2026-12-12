@@ -62,20 +62,25 @@ export function createSupabaseAuth({ url, publishableKey, fetcher }) {
   }
 
   return {
-    requestEmailOtp(email) {
-      return post(`${AUTH_API}/otp`, { email, create_user: true });
+    requestEmailOtp(email, createUser = true) {
+      return post(`${AUTH_API}/otp`, { email, create_user: createUser });
     },
     verifyEmailOtp(email, token) {
       return post(VERIFY_EMAIL_PATH, { email, token, type: 'email' });
     },
-    resendEmailOtp(email) {
-      return post(`${AUTH_API}/otp`, { email, create_user: true });
+    resendEmailOtp(email, createUser = true) {
+      return post(`${AUTH_API}/otp`, { email, create_user: createUser });
     },
     ensureProfile(accessToken) {
       return post('/rest/v1/rpc/ensure_authenticated_profile', {}, accessToken);
     },
     signOut(accessToken) {
       return post(`${AUTH_API}/logout?scope=local`, {}, accessToken);
+    },
+    refreshSession(refreshToken) {
+      return post(`${AUTH_API}/token?grant_type=refresh_token`, {
+        refresh_token: refreshToken,
+      });
     },
   };
 }

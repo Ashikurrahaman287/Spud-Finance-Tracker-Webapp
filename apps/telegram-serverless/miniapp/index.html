@@ -24,12 +24,16 @@
         <p class="eyebrow">PASSWORDLESS ACCOUNT ACCESS</p>
         <h1 id="title">Register or sign in</h1>
         <p class="intro">
-          Enter your email to receive a one-time verification code. New accounts
-          and existing accounts use the same flow.
+          Register or sign in with the same Supabase account used by the webapp.
+          Verification codes stay in this secure Mini App, never in chat.
         </p>
         <p id="status" class="status" role="status" aria-live="polite"></p>
 
         <form id="signup-form" novalidate>
+          <div class="mode-switch" role="group" aria-label="Account access mode">
+            <button id="register-mode" class="mode-button" type="button" aria-pressed="true">Register</button>
+            <button id="login-mode" class="mode-button" type="button" aria-pressed="false">Sign in</button>
+          </div>
           <label for="email">Email address</label>
           <input
             id="email"
@@ -42,7 +46,7 @@
           />
 
           <button id="signup-button" class="primary" type="submit">
-            Send verification code
+            Send registration code
           </button>
         </form>
 
@@ -74,7 +78,8 @@
       </section>
       <footer>
         Never share verification codes. Supabase verifies your email. Telegram
-        bot sessions are not persisted until secure storage is approved.
+          Bot session material is stored only by the Serverless runtime; never
+          share verification codes in chat.
       </footer>
     </main>
   </body>

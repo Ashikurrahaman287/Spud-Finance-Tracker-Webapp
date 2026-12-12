@@ -61,6 +61,23 @@ test('email OTP uses the public Auth endpoint and supports new or existing users
   assert.equal('SUPABASE_SECRET_KEY' in request.options.headers, false);
 });
 
+test('existing-user login requests an OTP without enabling user creation', async () => {
+  let request;
+  const auth = createSupabaseAuth({
+    ...config,
+    fetcher: async (url, options) => {
+      request = { url, options };
+      return makeResponse(200, {});
+    },
+  });
+  await auth.requestEmailOtp('person@example.com', false);
+  await auth.resendEmailOtp('person@example.com', false);
+  assert.deepEqual(JSON.parse(request.options.body), {
+    email: 'person@example.com',
+    create_user: false,
+  });
+});
+
 test('verify and resend share the passwordless email OTP flow', async () => {
   const requests = [];
   const auth = createSupabaseAuth({
@@ -86,7 +103,7 @@ test('verify and resend share the passwordless email OTP flow', async () => {
   ]);
 });
 
-test('profile initialization and local sign-out use the ephemeral access token', async () => {
+test('profile initialization and sign-out use the authenticated access token', async () => {
   const requests = [];
   const auth = createSupabaseAuth({
     ...config,
@@ -106,6 +123,21 @@ test('profile initialization and local sign-out use the ephemeral access token',
   assert.equal(requests[0].options.headers.Authorization, 'Bearer user-access');
   assert.equal(requests[1].url, `${config.url}/auth/v1/logout?scope=local`);
   assert.equal(requests[1].options.headers.Authorization, 'Bearer user-access');
+});
+
+test('session refresh sends only the refresh token to the public Auth endpoint', async () => {
+  let request;
+  const auth = createSupabaseAuth({
+    ...config,
+    fetcher: async (url, options) => {
+      request = { url, options };
+      return makeResponse(200, { access_token: 'rotated-access' });
+    },
+  });
+  await auth.refreshSession('refresh-token');
+  assert.equal(request.url, `${config.url}/auth/v1/token?grant_type=refresh_token`);
+  assert.deepEqual(JSON.parse(request.options.body), { refresh_token: 'refresh-token' });
+  assert.equal(request.options.headers.Authorization, `Bearer ${config.publishableKey}`);
 });
 
 test('provider failures are sanitized and never return response details', async () => {

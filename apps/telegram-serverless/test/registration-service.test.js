@@ -7,10 +7,12 @@ function setup({
   authOverrides = {},
   allow = true,
   existingLink = null,
+  linkIdentityResult = { ok: true },
   now = 1000,
 } = {}) {
   const pending = new Map();
   const links = new Map(existingLink ? [[7, existingLink]] : []);
+  const sessions = new Map();
   const attempts = new Map();
   const calls = [];
   const lock = new Set();
@@ -26,6 +28,8 @@ function setup({
         data: {
           user: { id: 'supabase-7' },
           access_token: 'access-7',
+          refresh_token: 'refresh-7',
+          expires_in: 3600,
         },
       };
     },
@@ -59,6 +63,15 @@ function setup({
         return true;
       },
     },
+    linkIdentity: async (...args) => {
+      calls.push(['linkIdentity', ...args]);
+      return linkIdentityResult;
+    },
+    sessionStore: {
+      get: async (id) => sessions.get(id) ?? null,
+      save: async (id, value) => sessions.set(id, value),
+      delete: async (id) => sessions.delete(id),
+    },
     allowAttempt: async (key, limit) => {
       const count = (attempts.get(key) ?? 0) + 1;
       attempts.set(key, count);
@@ -77,6 +90,7 @@ function setup({
     service,
     pending,
     links,
+    sessions,
     calls,
     lock,
     setNow: (value) => {
@@ -96,9 +110,10 @@ test('email OTP request creates temporary pending state without password data', 
   assert.deepEqual(result, { status: 'verification_pending' });
   assert.deepEqual(state.pending.get(7), {
     email: 'person@example.com',
+    mode: 'register',
     expiresAt: 4600,
   });
-  assert.deepEqual(state.calls[0], ['requestEmailOtp', 'person@example.com']);
+  assert.deepEqual(state.calls[0], ['requestEmailOtp', 'person@example.com', true]);
   assert.equal(JSON.stringify(state.pending.get(7)).includes('password'), false);
 });
 
@@ -169,22 +184,30 @@ test('invalid and expired OTPs share a generic response and do not associate an 
   assert.equal(state.pending.has(7), false);
 });
 
-test('valid OTP binds the Telegram identity and closes its ephemeral session', async () => {
+test('valid signup OTP links Telegram to Supabase and persists the Supabase session', async () => {
   const state = setup();
   await state.service.begin(7, validInput);
-  const result = await state.service.verify(7, { code: '123456' });
+  const result = await state.service.verify(7, { code: '123456', initData: 'signed-init-data' });
 
-  assert.deepEqual(result, { status: 'identity_linked_session_disabled' });
+  assert.deepEqual(result, { status: 'authenticated' });
+  assert.deepEqual(state.calls.find(([name]) => name === 'linkIdentity'), [
+    'linkIdentity', 7, 'access-7', 'signed-init-data',
+  ]);
   assert.deepEqual(state.links.get(7), { supabaseUserId: 'supabase-7' });
   assert.equal(state.pending.has(7), false);
+  assert.deepEqual(state.sessions.get(7), {
+    telegramUserId: 7,
+    supabaseUserId: 'supabase-7',
+    accessToken: 'access-7',
+    refreshToken: 'refresh-7',
+    expiresAt: 4600,
+    updatedAt: 1000,
+  });
   assert.deepEqual(
     state.calls.filter(([name]) => name === 'ensureProfile'),
     [['ensureProfile', 'access-7']],
   );
-  assert.deepEqual(
-    state.calls.filter(([name]) => name === 'signOut'),
-    [['signOut', 'access-7']],
-  );
+  assert.equal(state.calls.some(([name]) => name === 'signOut'), false);
   assert.equal(JSON.stringify(state.pending).includes('access-7'), false);
 });
 
@@ -194,7 +217,7 @@ test('resend requests a fresh OTP for the pending email and handles rate limits'
   assert.deepEqual(await state.service.resend(7), {
     status: 'verification_pending',
   });
-  assert.deepEqual(state.calls.at(-1), ['resendEmailOtp', 'person@example.com']);
+  assert.deepEqual(state.calls.at(-1), ['resendEmailOtp', 'person@example.com', true]);
 
   const limited = setup({
     authOverrides: {
@@ -206,6 +229,26 @@ test('resend requests a fresh OTP for the pending email and handles rate limits'
   });
   await limited.service.begin(7, validInput);
   assert.deepEqual(await limited.service.resend(7), { status: 'rate_limited' });
+});
+
+test('login requests OTP without creating a user and preserves mode on resend', async () => {
+  const state = setup();
+  await state.service.begin(7, { ...validInput, mode: 'login' });
+
+  assert.equal(state.pending.get(7).mode, 'login');
+  assert.deepEqual(state.calls[0], ['requestEmailOtp', 'person@example.com', false]);
+  await state.service.resend(7);
+  assert.deepEqual(state.calls.at(-1), ['resendEmailOtp', 'person@example.com', false]);
+});
+
+test('logout revokes and deletes a persisted Supabase session', async () => {
+  const state = setup();
+  await state.service.begin(7, validInput);
+  await state.service.verify(7, { code: '123456' });
+
+  assert.deepEqual(await state.service.logout(7), { status: 'logged_out' });
+  assert.equal(state.sessions.has(7), false);
+  assert.deepEqual(state.calls.at(-1), ['signOut', 'access-7']);
 });
 
 test('resend rate limiting blocks repeated attempts', async () => {
@@ -266,6 +309,18 @@ test('verified OTP cannot overwrite a Telegram identity bound to another account
     state.calls.some(([name]) => name === 'signOut'),
     true,
   );
+});
+
+test('Telegram identity link conflicts revoke the OTP session and do not persist a login session', async () => {
+  const state = setup({
+    linkIdentityResult: { ok: false, error: { kind: 'conflict' } },
+  });
+  await state.service.begin(7, validInput);
+  assert.deepEqual(await state.service.verify(7, { code: '123456', initData: 'signed-init-data' }), {
+    status: 'login_required',
+  });
+  assert.equal(state.sessions.has(7), false);
+  assert.equal(state.calls.some(([name]) => name === 'signOut'), true);
 });
 
 test('Supabase failures clear pending registration without exposing provider details', async () => {

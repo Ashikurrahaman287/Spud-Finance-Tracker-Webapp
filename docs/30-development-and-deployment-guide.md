@@ -178,11 +178,12 @@ For each intended Preview or Production environment, set only the actual values 
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY`        | Legacy public key fallback; use only if no publishable key is configured. Must belong to the same project.                    |
 | `SUPABASE_SECRET_KEY`                  | Same project's secret key. Server-only; required by signed Telegram RPC operations.                                           |
 | `SUPABASE_SERVICE_ROLE_KEY`            | Legacy server-only fallback when `SUPABASE_SECRET_KEY` is absent. Existing installations may retain it; never expose or rename silently. |
+| `TELEGRAM_BOT_TOKEN`                   | Server-only Vercel value used to verify signed Mini App initData during Telegram identity linking. Never expose to tgcloud modules or browser bundles. |
 | `BOT_INTERNAL_API_SECRET`              | Shared random secret. Server-only; must match the value in the bot's private `.env`.                                         |
 
 Add these values in Vercel **Project → Settings → Environment Variables**; never commit them. Configure Preview and Production separately to prevent an accidental cross-environment database connection. Redeploy after changing variables because they are applied at build/deployment time.
 
-Keep both secret variables server-only in Vercel and set them only for the environment in which bot operations are enabled. Never prefix them with `NEXT_PUBLIC_`. Keep `TELEGRAM_BOT_TOKEN` in the bot container only, not Vercel.
+Keep all secret variables server-only in Vercel. The Python bot uses `BOT_INTERNAL_API_SECRET` to sign requests to the existing HMAC gateway. The JavaScript Telegram Serverless runtime cannot safely receive that shared secret, so it uses the user's verified Supabase bearer session for existing user-scoped APIs and Telegram initData proof for identity linking. `TELEGRAM_BOT_TOKEN` is required server-side in Vercel for that initData verification and is independently managed by the Telegram runtime; never put it in `NEXT_PUBLIC_*` or tgcloud source.
 
 The web app uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` when present, otherwise `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Normal browser and server requests use this public key with the authenticated user's Supabase session. Privileged bot RPCs use a separate `server-only` admin client; it prefers `SUPABASE_SECRET_KEY` and accepts `SUPABASE_SERVICE_ROLE_KEY` only as a backwards-compatible fallback. These keys must belong to the same project as `NEXT_PUBLIC_SUPABASE_URL`. The admin client does not replace the signed bot request check or the identity/workspace checks inside the RPCs.
 
@@ -343,7 +344,8 @@ If the laptop sleeps, loses power/network, Docker Desktop quits, or Windows sign
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY`        | Web app             | No                    | Optional legacy fallback; same project as URL       |
 | `TELEGRAM_BOT_TOKEN`                   | Bot container       | **Yes**               | Yes to poll Telegram                                |
 | `BACKEND_API_BASE_URL`                 | Bot container       | No                    | Yes; Vercel origin for signed API and health checks |
-| `BOT_INTERNAL_API_SECRET`              | Bot + Vercel server | **Yes**               | Required; values must match                         |
+| `BOT_INTERNAL_API_SECRET`              | Python bot + Vercel server | **Yes**          | Required for Python HMAC gateway; values must match |
+| `TELEGRAM_BOT_TOKEN`                   | Vercel server + Telegram runtime | **Yes**     | Required for Supabase identity-link initData verification |
 | `BOT_ENVIRONMENT`                      | Bot container       | No                    | Optional; defaults to `development`                 |
 | `LOG_LEVEL`                            | Bot container       | No                    | Optional; defaults to `INFO`                        |
 | `REQUEST_TIMEOUT_SECONDS`              | Bot container       | No                    | Optional; defaults to `10`                          |

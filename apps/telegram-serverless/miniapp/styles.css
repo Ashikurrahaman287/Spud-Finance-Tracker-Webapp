@@ -129,6 +129,32 @@ button:focus-visible {
   line-height: 1.4;
 }
 
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #eaf1eb;
+}
+
+.mode-button {
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.mode-button[aria-pressed='true'] {
+  border-color: var(--green);
+  background: var(--paper);
+  color: var(--green-dark);
+}
+
 .primary,
 .secondary,
 .text-button {
@@ -211,6 +237,9 @@ footer {
   .brand-mark {
     background: #2a4333;
     color: #b6d8bf;
+  }
+  .mode-switch {
+    background: #263a2c;
   }
   input {
     border-color: #506355;

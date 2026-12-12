@@ -6,7 +6,12 @@ const signupButton = document.querySelector('#signup-button');
 const verifyButton = document.querySelector('#verify-button');
 const resendButton = document.querySelector('#resend-button');
 const cancelButton = document.querySelector('#cancel-button');
+const registerModeButton = document.querySelector('#register-mode');
+const loginModeButton = document.querySelector('#login-mode');
 let pendingEmail = '';
+let mode = new URLSearchParams(window.location.search).get('mode') === 'login'
+  ? 'login'
+  : 'register';
 
 function showStatus(message, isError = false) {
   statusElement.textContent = message;
@@ -19,7 +24,10 @@ function callEndpoint(name, input) {
       resolve({ status: 'unavailable' });
       return;
     }
-    webApp.Serverless.call(name, input, (error, result) => {
+    const requestInput = name === 'registration' && input?.action === 'verify'
+      ? { ...input, init_data: webApp.initData }
+      : input;
+    webApp.Serverless.call(name, requestInput, (error, result) => {
       resolve(error ? { status: 'unavailable' } : result);
     });
   });
@@ -41,15 +49,22 @@ function showVerification(email) {
   signupForm.hidden = true;
   verifyForm.hidden = false;
   document.querySelector('#code').focus();
-  showStatus(
-    `If ${email} can register or sign in, check its inbox for a verification code.`,
-  );
+  showStatus(`If this address can ${mode === 'login' ? 'sign in' : 'register'}, check its inbox for a verification code.`);
 }
 
 function showIdentityLinked() {
   signupForm.hidden = true;
   verifyForm.hidden = true;
-  showStatus('Your email is verified and your Telegram identity is associated. Persistent Telegram login remains disabled until session storage is approved. Use the webapp for authenticated account access.');
+  showStatus('Your account is verified and linked. You can now use the financial commands in this private chat.');
+}
+
+function setMode(nextMode) {
+  if (verifyForm.hidden === false) return;
+  mode = nextMode;
+  registerModeButton.setAttribute('aria-pressed', String(mode === 'register'));
+  loginModeButton.setAttribute('aria-pressed', String(mode === 'login'));
+  signupButton.textContent = mode === 'login' ? 'Send sign-in code' : 'Send registration code';
+  showStatus('');
 }
 
 function showResult(result) {
@@ -61,6 +76,7 @@ function showResult(result) {
       );
       break;
     case 'identity_linked_session_disabled':
+    case 'authenticated':
       showIdentityLinked();
       break;
     case 'verified_profile_pending':
@@ -95,7 +111,13 @@ function showResult(result) {
       showStatus('This Telegram identity is already associated with a different Supabase account. Contact support.', true);
       break;
     case 'persistent_session_disabled':
-      showStatus('Telegram sessions are not persisted until secure token storage is approved.', true);
+      showStatus('No active Telegram session was found.', true);
+      break;
+    case 'logged_out':
+      showStatus('You are signed out of the Telegram bot.');
+      break;
+    case 'session_revocation_pending':
+      showStatus('Your local session was cleared, but Supabase could not confirm token revocation.', true);
       break;
     case 'registration_in_progress':
       showStatus(
@@ -120,11 +142,16 @@ signupForm.addEventListener('submit', async (event) => {
   if (!signupForm.reportValidity()) return;
 
   setBusy(true);
-  const result = await callEndpoint('registration', { action: 'begin', email });
+  const result = await callEndpoint('registration', { action: 'begin', email, mode });
   setBusy(false);
   if (result?.status === 'verification_pending') pendingEmail = email;
   showResult(result);
 });
+
+registerModeButton.addEventListener('click', () => setMode('register'));
+loginModeButton.addEventListener('click', () => setMode('login'));
+
+setMode(mode);
 
 verifyForm.addEventListener('submit', async (event) => {
   event.preventDefault();

@@ -36,6 +36,76 @@ test('unknown commands receive a helpful response', async () => {
   assert.match(reply, /don't recognize that command/i);
 });
 
+test('/register and /login open the secure Mini App in the selected mode', async () => {
+  for (const [command, mode, label] of [
+    ['/register', 'register', 'Open secure registration'],
+    ['/login', 'login', 'Open secure login'],
+  ]) {
+    let reply;
+    await dispatchMessage(
+      { chat: { id: 8, type: 'private' }, text: command, from: { id: 8 } },
+      async (message) => { reply = message; },
+      { miniAppUrl: 'https://app123.tgcloud.ai/' },
+    );
+    assert.match(reply.text, /Do not send verification codes in chat/);
+    assert.deepEqual(reply.reply_markup.inline_keyboard[0][0], {
+      text: label,
+      web_app: { url: `https://app123.tgcloud.ai/?mode=${mode}` },
+    });
+  }
+});
+
+test('finance commands and normal messages are delegated with verified Telegram identity and update ID', async () => {
+  const calls = [];
+  await dispatchMessage(
+    { chat: { id: 7, type: 'private' }, from: { id: 7 }, text: '/income', _updateId: 99 },
+    async () => {},
+    {
+      handleFinanceCommand: async (...args) => { calls.push(['command', ...args]); return 'Income flow started.'; },
+      handleFinanceMessage: async (...args) => { calls.push(['message', ...args]); return 'Next step.'; },
+    },
+  );
+  await dispatchMessage(
+    { chat: { id: 7, type: 'private' }, from: { id: 7 }, text: '10.25', _updateId: 100 },
+    async () => {},
+    { handleFinanceMessage: async (...args) => { calls.push(['message', ...args]); return 'Select category.'; } },
+  );
+  assert.deepEqual(calls, [
+    ['command', 7, 'income', 99],
+    ['message', 7, '10.25', 100],
+  ]);
+});
+
+test('/logout revokes the session through the supplied auth service', async () => {
+  let userId;
+  let clearedDraft;
+  let reply;
+  await dispatchMessage(
+    { chat: { id: 22, type: 'private' }, from: { id: 22 }, text: '/logout' },
+    async (message) => { reply = message.text; },
+    {
+      logout: async (id) => { userId = id; return 'logged_out'; },
+      cancelDraft: async (id) => { clearedDraft = id; return 'cancelled'; },
+    },
+  );
+  assert.equal(userId, 22);
+  assert.equal(clearedDraft, 22);
+  assert.match(reply, /signed out/i);
+});
+
+test('/cancel does not claim a financial operation was cancelled while it is being processed', async () => {
+  let reply;
+  await dispatchMessage(
+    { chat: { id: 33, type: 'private' }, from: { id: 33 }, text: '/cancel' },
+    async (message) => { reply = message.text; },
+    {
+      cancelRegistration: async () => {},
+      cancelDraft: async () => 'busy',
+    },
+  );
+  assert.match(reply, /already being processed/i);
+});
+
 test('ordinary messages are acknowledged without echoing or persisting content', async () => {
   let reply;
   const privateText = 'my bank password is private';

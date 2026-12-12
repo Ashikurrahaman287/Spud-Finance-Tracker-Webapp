@@ -43,6 +43,7 @@ pnpm exec supabase config validate
 - [Development, Vercel deployment, Supabase setup, and Docker bot guide](docs/30-development-and-deployment-guide.md)
 - [Ordered production launch checklist](docs/31-production-launch-checklist.md)
 - [Production environment setup and deployment preparation](docs/34-production-environment-setup.md)
+- [Telegram Serverless feature-parity checklist](docs/35-telegram-serverless-feature-parity.md)
 - [Repository structure](docs/07-repository-structure.md)
 - [Supabase infrastructure and safe migration workflow](docs/09-supabase-infrastructure.md)
 - [Authentication implementation and current limitations](docs/11-authentication-implementation.md)
@@ -52,6 +53,6 @@ pnpm exec supabase config validate
 
 - Frontend lint, TypeScript check, and Next.js production build pass locally.
 - Supabase migrations are present; no intended Spud Finance hosted project is confirmed. The authenticated CLI account lists projects, but none is identified as this application's target.
-- The Telegram Serverless app at `apps/telegram-serverless` now has a Mini App-based registration flow and server-side Supabase Auth integration, but requires hosted public config, hosted SMTP, and a session-storage security review before use. The existing Python polling bot remains intact. See its [project and deployment guide](apps/telegram-serverless/README.md).
-- Telegram pairing, signed `/Debt` and `/Income` commands, and `/Today`, `/L7`, and `/L30` summaries require migration `20261201001000` plus matching server-only Vercel secrets. `/Debt` is recorded as an expense; true debt/loan balances and bot transfers are unsupported.
+- The Telegram Serverless runtime now implements OTP registration/login, Supabase session persistence, finance commands, debts/credits, and reports through the existing user-scoped Vercel APIs. It requires a reviewed tgcloud SQLite session-schema migration and approval of server-side token at-rest handling before deployment. See its [runtime guide](apps/telegram-serverless/README.md) and [feature-parity checklist](docs/35-telegram-serverless-feature-parity.md).
+- The Python long-polling bot remains intact as the reference runtime and uses the existing HMAC internal gateway. Serverless instead uses a verified Supabase bearer session and Telegram-signed initData for linking because tgcloud does not expose an application secret interface. Do not run both update consumers with the same token.
 - No production deployment has been performed or approved.

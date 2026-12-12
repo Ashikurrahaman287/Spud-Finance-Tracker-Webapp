@@ -78,7 +78,7 @@ Platform `admin`/support roles are distinct from workspace roles. Only a control
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Legacy browser-visible public-key fallback when the publishable key is absent |
 | `SUPABASE_SECRET_KEY` | Server only; `sb_secret_...` bypasses RLS and must never be prefixed `NEXT_PUBLIC_` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Legacy server-only fallback when the secret key is absent; must never be exposed or silently renamed |
-| `TELEGRAM_BOT_TOKEN` | Bot process only; never in web bundle, image layer, logs, or repository |
+| `TELEGRAM_BOT_TOKEN` | Telegram runtime credential and server-only Vercel initData verification secret; never in browser bundles, logs, or repository |
 | `BOT_INTERNAL_API_SECRET` | Bot and server only; HMAC credential, rotate and restrict access |
 | `NEXT_PUBLIC_APP_URL` | Optional canonical HTTPS origin for Auth email redirects; falls back to the current origin when unset |
 

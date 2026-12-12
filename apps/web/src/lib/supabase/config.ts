@@ -75,3 +75,9 @@ export function getPublicAppUrl(fallbackOrigin: string): string {
   validatePublicAppUrl();
   return process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") || fallbackOrigin;
 }
+
+export function getBearerAccessToken(authorization: string | null): string | null {
+  if (!authorization) return null;
+  const match = /^Bearer ([^\s]+)$/i.exec(authorization);
+  return match?.[1] ?? null;
+}

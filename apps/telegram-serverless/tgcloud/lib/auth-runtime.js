@@ -2,19 +2,24 @@ import { db, fetch, kv } from 'sdk';
 import { eq } from 'sdk/db';
 
 import { createRegistrationService } from './registration-service.js';
+import { createBackendApi } from './backend-api.js';
+import { resolveTelegramSession } from './session.js';
 import { createSupabaseAuth } from './supabase-auth.js';
 import {
   hasSupabasePublicConfig,
+  hasBackendConfig,
+  BACKEND_API_BASE_URL,
   SUPABASE_PUBLISHABLE_KEY,
   SUPABASE_URL,
 } from './public-config.js';
 import {
   telegramIdentityLinks,
+  telegramAuthSessions,
   telegramPendingRegistrations,
 } from '../schema.js';
 
 export function createAuthRuntime() {
-  if (!hasSupabasePublicConfig()) return null;
+  if (!hasSupabasePublicConfig() || !hasBackendConfig()) return null;
 
   const auth = createSupabaseAuth({
     url: SUPABASE_URL,
@@ -72,10 +77,62 @@ export function createAuthRuntime() {
     },
   };
 
+  const backendApi = createBackendApi({
+    baseUrl: BACKEND_API_BASE_URL,
+    publishableKey: SUPABASE_PUBLISHABLE_KEY,
+    fetcher: fetch,
+    resolveSession,
+  });
+
+  const sessionStore = {
+    get(telegramUserId) {
+      return db
+        .select()
+        .from(telegramAuthSessions)
+        .where(eq(telegramAuthSessions.telegramUserId, telegramUserId))
+        .get();
+    },
+    async save(telegramUserId, session) {
+      await db
+        .insert(telegramAuthSessions)
+        .values(session)
+        .onConflictDoUpdate({
+          target: telegramAuthSessions.telegramUserId,
+          set: {
+            supabaseUserId: session.supabaseUserId,
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken,
+            expiresAt: session.expiresAt,
+            updatedAt: session.updatedAt,
+          },
+        })
+        .run();
+    },
+    async delete(telegramUserId) {
+      await db
+        .delete(telegramAuthSessions)
+        .where(eq(telegramAuthSessions.telegramUserId, telegramUserId))
+        .run();
+    },
+  };
+
   const registration = createRegistrationService({
     auth,
     pendingStore,
     identityStore,
+    sessionStore,
+    linkIdentity: async (_telegramUserId, accessToken, initData) => {
+      try {
+        await backendApi.linkTelegramIdentity(accessToken, initData);
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { kind: error?.kind === 'conflict' ? 'conflict' : 'backend' },
+        };
+      }
+    },
+    resolveSession: (telegramUserId) => resolveSession(telegramUserId),
     allowAttempt: async (key, limit, ttl) =>
       (await kv.incr(`auth:${key}`, 1, { ttl })) <= limit,
     acquireRegistration: (telegramUserId, _email, ttl) =>
@@ -84,7 +141,31 @@ export function createAuthRuntime() {
       kv.delete(`auth:registration-lock:${telegramUserId}`),
   });
 
-  return { identityStore, registration };
+  async function resolveSession(telegramUserId) {
+    const stored = await sessionStore.get(telegramUserId);
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (!stored) return { authenticated: false };
+
+    const needsRefresh = stored.expiresAt <= nowSeconds + 60;
+    const lockKey = `auth:refresh-lock:${telegramUserId}`;
+    if (needsRefresh && !(await kv.add(lockKey, 1, { ttl: 30 }))) {
+      return { authenticated: false, reason: 'refresh_in_progress' };
+    }
+    try {
+      return await resolveTelegramSession({
+        telegramUserId,
+        readSession: (id) => sessionStore.get(id),
+        writeSession: (id, value) => sessionStore.save(id, value),
+        deleteSession: (id) => sessionStore.delete(id),
+        refreshSession: (refreshToken) => auth.refreshSession(refreshToken),
+        nowSeconds,
+      });
+    } finally {
+      if (needsRefresh) await kv.delete(lockKey);
+    }
+  }
+
+  return { identityStore, registration, resolveSession, sessionStore };
 }
 
 export function telegramUserIdFromContext(context) {

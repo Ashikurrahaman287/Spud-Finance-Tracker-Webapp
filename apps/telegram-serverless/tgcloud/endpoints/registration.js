@@ -15,10 +15,12 @@ export default async function (input, context) {
       case 'begin':
         return await runtime.registration.begin(telegramUserId, {
           email: input.email,
+          mode: input.mode,
         });
       case 'verify':
         return await runtime.registration.verify(telegramUserId, {
           code: input.code,
+          initData: input.init_data,
         });
       case 'resend':
         return await runtime.registration.resend(telegramUserId);

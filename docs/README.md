@@ -14,3 +14,4 @@
 - [Development and Deployment Guide](30-development-and-deployment-guide.md)
 - [Production Launch Checklist](31-production-launch-checklist.md)
 - [Production Environment Setup and Deployment Preparation](34-production-environment-setup.md)
+- [Telegram Serverless Feature-Parity Checklist](35-telegram-serverless-feature-parity.md)

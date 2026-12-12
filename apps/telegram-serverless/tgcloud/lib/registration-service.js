@@ -10,6 +10,9 @@ export function createRegistrationService({
   auth,
   pendingStore,
   identityStore,
+  sessionStore,
+  linkIdentity = async () => ({ ok: true }),
+  resolveSession = async () => ({ authenticated: false }),
   allowAttempt,
   acquireRegistration,
   releaseRegistration,
@@ -21,12 +24,13 @@ export function createRegistrationService({
 
     const email = normalizeEmail(input?.email);
     if (!email) return { status: 'invalid_email' };
+    const mode = input?.mode === 'login' ? 'login' : 'register';
 
     const pending = await pendingStore.get(telegramUserId);
     if (pending && pending.expiresAt > nowSeconds()) {
       return {
         status:
-          pending.email === email
+          pending.email === email && pending.mode === mode
             ? 'verification_pending'
             : 'registration_in_progress',
       };
@@ -53,9 +57,9 @@ export function createRegistrationService({
     }
 
     const expiresAt = nowSeconds() + REGISTRATION_TTL_SECONDS;
-    await pendingStore.save(telegramUserId, { email, expiresAt });
+    await pendingStore.save(telegramUserId, { email, mode, expiresAt });
 
-    const result = await auth.requestEmailOtp(email);
+    const result = await auth.requestEmailOtp(email, mode === 'register');
     if (!result.ok) {
       await clearPending(telegramUserId);
       return result.error.kind === 'rate_limited'
@@ -80,7 +84,7 @@ export function createRegistrationService({
       return { status: 'rate_limited' };
     }
 
-    const result = await auth.resendEmailOtp(pending.email);
+    const result = await auth.resendEmailOtp(pending.email, pending.mode !== 'login');
     if (!result.ok) {
       return result.error.kind === 'rate_limited'
         ? { status: 'rate_limited' }
@@ -126,6 +130,19 @@ export function createRegistrationService({
       return { status: 'login_required' };
     }
 
+    const identityResult = await linkIdentity(
+      telegramUserId,
+      verifiedIdentity.accessToken,
+      input?.initData,
+    );
+    if (!identityResult.ok) {
+      await auth.signOut(verifiedIdentity.accessToken);
+      await clearPending(telegramUserId);
+      return identityResult.error?.kind === 'conflict'
+        ? { status: 'login_required' }
+        : { status: 'unavailable' };
+    }
+
     const linked = await identityStore.link(
       telegramUserId,
       verifiedIdentity.supabaseUserId,
@@ -137,12 +154,38 @@ export function createRegistrationService({
     }
 
     const profile = await auth.ensureProfile(verifiedIdentity.accessToken);
-    const signOut = await auth.signOut(verifiedIdentity.accessToken);
     await clearPending(telegramUserId);
-    if (!signOut.ok) return { status: 'session_revocation_pending' };
-    return profile.ok
-      ? { status: 'identity_linked_session_disabled' }
-      : { status: 'verified_profile_pending' };
+    if (!profile.ok) {
+      await auth.signOut(verifiedIdentity.accessToken);
+      return { status: 'verified_profile_pending' };
+    }
+
+    const expiresAt = Number.isSafeInteger(result.data.expires_at)
+      ? result.data.expires_at
+      : nowSeconds() + Number(result.data.expires_in);
+    if (
+      typeof result.data.refresh_token !== 'string' ||
+      !Number.isSafeInteger(expiresAt) ||
+      expiresAt <= nowSeconds()
+    ) {
+      await auth.signOut(verifiedIdentity.accessToken);
+      return { status: 'unavailable' };
+    }
+
+    try {
+      await sessionStore.save(telegramUserId, {
+        telegramUserId,
+        supabaseUserId: verifiedIdentity.supabaseUserId,
+        accessToken: verifiedIdentity.accessToken,
+        refreshToken: result.data.refresh_token,
+        expiresAt,
+        updatedAt: nowSeconds(),
+      });
+    } catch {
+      await auth.signOut(verifiedIdentity.accessToken);
+      return { status: 'unavailable' };
+    }
+    return { status: 'authenticated' };
   }
 
   async function cancel(telegramUserId) {
@@ -156,7 +199,12 @@ export function createRegistrationService({
     if (!isValidTelegramUserId(telegramUserId))
       return { status: 'invalid_request' };
     await clearPending(telegramUserId);
-    return { status: 'persistent_session_disabled' };
+    const resolved = await resolveSession(telegramUserId);
+    const session = resolved.session ?? await sessionStore.get(telegramUserId);
+    if (!session) return { status: 'logged_out' };
+    const result = await auth.signOut(session.accessToken);
+    await sessionStore.delete(telegramUserId);
+    return result.ok ? { status: 'logged_out' } : { status: 'session_revocation_pending' };
   }
 
   async function getActivePending(telegramUserId) {

@@ -38,6 +38,7 @@ Set scopes separately. `Development` must point to a local or dedicated developm
 | `NEXT_PUBLIC_APP_URL` | Canonical app origin used for Auth email-change redirects; public value. | Optional in code; recommended/expected as the canonical production origin. | Local origin or unset. | Exact Preview origin or unset to use current origin. | Approved HTTPS production origin. |
 | `SUPABASE_SECRET_KEY` | `server-only` admin client for restricted signed-bot RPC operations. Not used for normal user requests. | Required only when enabling those privileged bot routes. | Dev key only if testing bot routes. | Non-prod key only if testing bot routes. | Production key only after project confirmation and bot approval. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Legacy server-only fallback if `SUPABASE_SECRET_KEY` is absent. | Optional legacy compatibility; do not set alongside the modern key unless migration needs it. | Legacy dev key only if needed. | Legacy non-prod key only if needed. | Legacy production key only if already in use and explicitly approved. |
+| `TELEGRAM_BOT_TOKEN` | Server-only Vercel secret used to verify Telegram Mini App initData before recording the Supabase Telegram identity link. | Required for Serverless account linking; never `NEXT_PUBLIC_*`. | Dedicated development bot token. | Separate test bot token. | Approved token shared with the selected Serverless bot, stored as a Vercel secret. |
 | `BOT_INTERNAL_API_SECRET` | HMAC authentication between Python bot and Next.js bot API. Must match byte-for-byte within each environment. | Required for signed bot requests; current code requires at least 32 characters. | Dedicated dev value. | Separate test value shared by Preview and test bot. | Production value shared only with the selected production bot. |
 
 `NEXT_PUBLIC_*` values are intentionally browser-visible and are not secrets. Never rename a private key to a `NEXT_PUBLIC_*` variable. The admin client prefers `SUPABASE_SECRET_KEY`, then supports `SUPABASE_SERVICE_ROLE_KEY` as an explicit legacy fallback. Both must belong to the same Supabase project as the URL. The admin client does not replace authenticated sessions, HMAC verification, or workspace/identity checks inside RPCs.
@@ -50,7 +51,7 @@ These names are read by `apps/bot/src/finance_tracker_bot/config.py` for the Pyt
 
 | Variable | Requiredness | Use |
 | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | Required to poll Telegram. | Python bot process only; never commit or print it. |
+| `TELEGRAM_BOT_TOKEN` | Required by the selected Telegram runtime; also configured server-only in Vercel for initData identity verification. | Secret in the Telegram runtime and Vercel; never commit or print it. |
 | `BACKEND_API_BASE_URL` | Required. | HTTPS origin of the matching web backend; no API path suffix. |
 | `BOT_INTERNAL_API_SECRET` | Required; minimum 32 characters. | Must match the Vercel server value for that environment. Equality has not been verified because no Vercel environment is identified. |
 | `BOT_ENVIRONMENT` | Optional; defaults to `development`. | Accepted by settings; currently does not select runtime behavior. Set explicitly for operations, but do not assume it changes security controls. |

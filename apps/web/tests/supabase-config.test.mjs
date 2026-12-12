@@ -76,6 +76,13 @@ test('non-local Supabase URLs must use HTTPS', (t) => {
   assert.throws(() => config.getSupabasePublicConfig(), /must use HTTPS/);
 });
 
+test('bearer token parser accepts only a single non-whitespace token', () => {
+  assert.equal(config.getBearerAccessToken('Bearer eyJhbGciOi.test-token'), 'eyJhbGciOi.test-token');
+  assert.equal(config.getBearerAccessToken('Basic credentials'), null);
+  assert.equal(config.getBearerAccessToken('Bearer token with-spaces'), null);
+  assert.equal(config.getBearerAccessToken(null), null);
+});
+
 test('canonical app URL must be an origin and uses the same-origin fallback when unset', (t) => {
   t.after(() => setPublicEnvironment({}));
   setPublicEnvironment({});
