@@ -1,5 +1,6 @@
 services:
   bot:
+    container_name: finance-tracker-bot
     build:
       context: ./apps/bot
     env_file:
@@ -7,6 +8,12 @@ services:
     environment:
       PYTHONUNBUFFERED: '1'
     init: true
-    command: ['uv', 'run', '--no-sync', 'python', '-m', 'finance_tracker_bot']
-    restart: unless-stopped
+    restart: "no"
+    stop_signal: SIGTERM
     stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-m", "finance_tracker_bot.healthcheck"]
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+      retries: 3

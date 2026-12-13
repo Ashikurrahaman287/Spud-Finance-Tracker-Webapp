@@ -30,10 +30,10 @@ def create_dispatcher(
 async def register_bot_commands(bot: Bot, logger: logging.Logger) -> None:
     try:
         await bot.set_my_commands(BOT_COMMANDS)
-    except TelegramNetworkError:
+    except TelegramNetworkError as error:
         logger.warning(
-            "Could not register bot commands because Telegram is unreachable; starting polling anyway",
-            exc_info=True,
+            "Could not register bot commands because Telegram is unreachable (%s); starting polling anyway",
+            type(error).__name__,
         )
 
 
@@ -45,11 +45,13 @@ async def start_polling_with_retry(dispatcher: Dispatcher, bot: Bot, logger: log
                 bot,
                 allowed_updates=dispatcher.resolve_used_update_types(),
                 close_bot_session=False,
+                tasks_shutdown_timeout=20,
             )
             return
-        except TelegramNetworkError:
-            logger.exception(
-                "Telegram polling is unavailable; retrying in %s seconds",
+        except TelegramNetworkError as error:
+            logger.warning(
+                "Telegram polling is unavailable (%s); retrying in %s seconds",
+                type(error).__name__,
                 retry_delay,
             )
             await asyncio.sleep(retry_delay)
@@ -75,12 +77,24 @@ async def run() -> None:
     dispatcher = create_dispatcher(api, auth)
 
     try:
+        webhook = await bot.get_webhook_info()
+        if webhook.url:
+            logger.error(
+                "Telegram webhook is active; disable the Serverless webhook before starting local polling"
+            )
+            return
+
+        telegram_user = await bot.get_me()
+        logger.info("Connected to Telegram as @%s", telegram_user.username or "unnamed bot")
         backend_ready = await api.health()
         logger.info("Bot startup complete; backend health=%s", "reachable" if backend_ready else "unreachable")
         await register_bot_commands(bot, logger)
         await start_polling_with_retry(dispatcher, bot, logger)
-    except TelegramAPIError:
-        logger.exception("Telegram polling stopped due to a Telegram API error")
+    except TelegramAPIError as error:
+        logger.error(
+            "Telegram polling stopped due to a Telegram API error (%s)",
+            type(error).__name__,
+        )
     finally:
         await auth.close()
         await api.close()
