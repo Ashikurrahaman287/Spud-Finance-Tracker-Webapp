@@ -101,6 +101,13 @@ export async function POST(request: Request) {
     p_first_name: first_name ?? null,
     p_last_name: last_name ?? null,
   });
+  if (error?.code === '23505')
+    return apiError(
+      request,
+      'CONFLICT',
+      'This Telegram account or Supabase account is already linked to another account',
+      409,
+    );
   if (error)
     return apiError(
       request,
