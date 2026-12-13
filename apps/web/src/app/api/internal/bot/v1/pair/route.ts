@@ -48,6 +48,52 @@ export async function POST(request: Request) {
   const tokenHash = createHash('sha256')
     .update(token.toLowerCase())
     .digest('hex');
+  const { data: pairingToken, error: tokenError } = await auth.supabase
+    .from('telegram_pairing_tokens')
+    .select('user_id,expires_at,consumed_at')
+    .eq('token_hash', tokenHash)
+    .maybeSingle();
+  if (
+    tokenError ||
+    !pairingToken ||
+    pairingToken.consumed_at !== null ||
+    Date.parse(pairingToken.expires_at) <= Date.now()
+  ) {
+    return apiError(
+      request,
+      'CONFLICT',
+      'Pairing token is invalid, expired, or already used',
+      409,
+    );
+  }
+
+  const { data: existingLinks, error: linkError } = await auth.supabase
+    .from('telegram_accounts')
+    .select('telegram_user_id')
+    .eq('user_id', pairingToken.user_id)
+    .eq('status', 'active')
+    .limit(2);
+  if (linkError) {
+    return apiError(
+      request,
+      'INTERNAL_ERROR',
+      'Telegram account linking could not be verified',
+      500,
+    );
+  }
+  if (
+    existingLinks?.some(
+      (link) => link.telegram_user_id !== telegram_user_id,
+    )
+  ) {
+    return apiError(
+      request,
+      'CONFLICT',
+      'This Supabase account is already linked to another Telegram account',
+      409,
+    );
+  }
+
   const { data, error } = await auth.supabase.rpc('consume_telegram_pairing', {
     p_token_hash: tokenHash,
     p_telegram_user_id: telegram_user_id,

@@ -233,31 +233,6 @@ h1 {
   outline-offset: 2px;
 }
 
-.auth-password-control {
-  position: relative;
-  display: block;
-}
-
-.auth-password-control input {
-  padding-right: 64px;
-}
-
-.password-visibility {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  padding: 4px;
-  transform: translateY(-50%);
-  border: 0;
-  background: transparent;
-  color: #53694c;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.password-visibility:focus-visible,
 .auth-links a:focus-visible {
   outline: 2px solid #89a341;
   outline-offset: 3px;

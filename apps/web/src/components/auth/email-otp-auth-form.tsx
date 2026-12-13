@@ -2,9 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  isValidEmail,
+  isValidOtp,
+  normalizeEmail,
+  requestEmailOtp,
+  verifyEmailOtp,
+} from "@/lib/supabase/email-otp";
 
 type AuthMode = "login" | "register";
 
@@ -13,7 +20,7 @@ type Props = {
   initialNotice?: string;
 };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
   const router = useRouter();
@@ -24,7 +31,17 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState(initialNotice ?? "");
-  const normalizedEmail = email.trim().toLowerCase();
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const normalizedEmail = normalizeEmail(email);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(
+      () => setResendCooldown((current) => Math.max(0, current - 1)),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   async function continueAfterVerification() {
     const supabase = createSupabaseBrowserClient();
@@ -58,7 +75,7 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
   }
 
   async function requestCode() {
-    if (!EMAIL_PATTERN.test(normalizedEmail) || normalizedEmail.length > 254) {
+    if (!isValidEmail(normalizedEmail)) {
       setErrorMessage("Enter a valid email address.");
       return;
     }
@@ -68,10 +85,11 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
     setNotice("");
     try {
       const supabase = createSupabaseBrowserClient();
-      const { error } = await supabase.auth.signInWithOtp({
-        email: normalizedEmail,
-        options: { shouldCreateUser: mode === "register" },
-      });
+      const { error } = await requestEmailOtp(
+        supabase,
+        normalizedEmail,
+        mode === "register",
+      );
       if (error) {
         setErrorMessage(
           "We could not request a code right now. Wait a little and try again.",
@@ -81,6 +99,7 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
 
       setCodeRequested(true);
       setCode("");
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
       setNotice(
         "If this address can sign in or register, a verification code has been sent. Check your inbox and spam folder.",
       );
@@ -101,7 +120,7 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
     }
 
     const otp = code.trim();
-    if (!/^\d{6,12}$/.test(otp)) {
+    if (!isValidOtp(otp)) {
       setErrorMessage("Enter the numeric verification code from your email.");
       return;
     }
@@ -111,13 +130,13 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
     setNotice("");
     try {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: normalizedEmail,
-        token: otp,
-        type: "email",
-      });
+      const { data, error } = await verifyEmailOtp(
+        supabase,
+        normalizedEmail,
+        otp,
+      );
       setCode("");
-      if (error || !data.user) {
+      if (error || !data.user || !data.session) {
         setErrorMessage(
           "That code is invalid or expired. Check your email and try again.",
         );
@@ -156,6 +175,7 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
     setErrorMessage("");
     setNotice("");
     setProfileSetupPending(false);
+    setResendCooldown(0);
   }
 
   const title = profileSetupPending
@@ -238,7 +258,7 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
                   autoFocus
                   id="verification-code"
                   inputMode="numeric"
-                  maxLength={12}
+                  maxLength={6}
                   name="verificationCode"
                   onChange={(event) =>
                     setCode(event.target.value.replace(/\D/g, ""))
@@ -265,11 +285,13 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
             <>
               <button
                 className="auth-link-button"
-                disabled={pending}
+                disabled={pending || resendCooldown > 0}
                 onClick={resendCode}
                 type="button"
               >
-                Resend code
+                {resendCooldown > 0
+                  ? `Resend code (${resendCooldown}s)`
+                  : "Resend code"}
               </button>
               <button
                 className="auth-link-button"

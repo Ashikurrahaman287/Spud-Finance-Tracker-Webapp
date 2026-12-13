@@ -14,13 +14,21 @@ class BackendApiError(Exception):
 
 
 class BackendApiClient:
-    def __init__(self, base_url: str, secret: str, timeout_seconds: float) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        secret: str,
+        timeout_seconds: float,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
         self._base_url = str(base_url).rstrip("/")
         self._secret = secret.encode("utf-8")
-        self._client = httpx.AsyncClient(timeout=httpx.Timeout(timeout_seconds))
+        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_seconds))
+        self._owns_client = client is None
 
     async def close(self) -> None:
-        await self._client.aclose()
+        if self._owns_client:
+            await self._client.aclose()
 
     async def health(self) -> bool:
         try:
@@ -47,6 +55,37 @@ class BackendApiClient:
                 "last_name": last_name,
             },
         )
+
+    async def auth_status(self, telegram_user_id: int) -> dict[str, Any]:
+        return await self._post(
+            "/api/internal/bot/v1/status",
+            {"telegram_user_id": telegram_user_id},
+        )
+
+    async def issue_pairing_token(self, access_token: str) -> dict[str, Any]:
+        try:
+            response = await self._client.post(
+                f"{self._base_url}/api/v1/telegram/pairing",
+                content=b"{}",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json",
+                },
+            )
+        except httpx.HTTPError as error:
+            raise BackendApiError("Finance Tracker backend is unavailable.") from error
+
+        try:
+            result = response.json()
+        except ValueError as error:
+            raise BackendApiError("Finance Tracker backend returned an invalid response.") from error
+
+        if response.is_error or not isinstance(result, dict) or result.get("success") is not True:
+            raise BackendApiError("Telegram account linking is unavailable.")
+        data = result.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("token"), str):
+            raise BackendApiError("Finance Tracker backend returned an invalid response.")
+        return data
 
     async def record_transaction(
         self,

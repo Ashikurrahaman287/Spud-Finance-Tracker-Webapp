@@ -19,7 +19,47 @@ type Json =
 
 type BotApiDatabase = {
   public: {
-    Tables: { _empty: never };
+    Tables: {
+      telegram_pairing_tokens: {
+        Row: {
+          user_id: string;
+          token_hash: string;
+          expires_at: string;
+          consumed_at: string | null;
+        };
+        Insert: {
+          user_id: string;
+          token_hash: string;
+          expires_at: string;
+          consumed_at?: string | null;
+        };
+        Update: {
+          user_id?: string;
+          token_hash?: string;
+          expires_at?: string;
+          consumed_at?: string | null;
+        };
+        Relationships: [];
+      };
+      telegram_accounts: {
+        Row: {
+          user_id: string;
+          telegram_user_id: number;
+          status: string;
+        };
+        Insert: {
+          user_id: string;
+          telegram_user_id: number;
+          status: string;
+        };
+        Update: {
+          user_id?: string;
+          telegram_user_id?: number;
+          status?: string;
+        };
+        Relationships: [];
+      };
+    };
     Views: { _empty: never };
     Functions: {
       consume_bot_request_nonce: {
@@ -35,6 +75,10 @@ type BotApiDatabase = {
           p_last_name?: string | null;
         };
         Returns: string;
+      };
+      lookup_telegram_auth_user: {
+        Args: { p_telegram_user_id: number };
+        Returns: string | null;
       };
       bot_post_income_expense: {
         Args: {

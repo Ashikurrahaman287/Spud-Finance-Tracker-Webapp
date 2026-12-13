@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:security": "node --test tests/security-boundaries.test.mjs tests/supabase-config.test.mjs"
+    "test:security": "node --test tests/security-boundaries.test.mjs tests/supabase-config.test.mjs tests/email-otp-auth.test.mjs"
   },
   "dependencies": {
     "@finance-tracker/contracts": "workspace:*",

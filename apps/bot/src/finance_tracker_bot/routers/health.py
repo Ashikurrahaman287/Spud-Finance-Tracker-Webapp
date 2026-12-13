@@ -26,6 +26,8 @@ class TransactionFlow(StatesGroup):
 
 BOT_COMMANDS = [
     BotCommand(command="start", description="Start the bot"),
+    BotCommand(command="login", description="Verify your email with a code"),
+    BotCommand(command="resend", description="Resend the email verification code"),
     BotCommand(command="help", description="Show available commands"),
     BotCommand(command="income", description="Record income"),
     BotCommand(command="expense", description="Record an expense"),
@@ -138,11 +140,6 @@ async def _require_private(message: Message) -> bool:
     return message.from_user is not None
 
 
-@router.message(Command("start", ignore_case=True))
-async def start(message: Message) -> None:
-    await message.answer("Welcome to Spud Finance Tracker. Use /help to see commands and setup requirements.")
-
-
 @router.message(Command("help", ignore_case=True))
 async def help_command(message: Message) -> None:
     command_list = "\n".join(f"/{command.command} - {command.description}" for command in BOT_COMMANDS)
@@ -151,8 +148,8 @@ async def help_command(message: Message) -> None:
         f"{command_list}\n\n"
         "Use /income, /expense, /debt, or /credit to manage your finances. "
         "Review each operation before it is saved. Use /cancel to discard an unfinished entry. "
-        "Your Telegram account must first be linked to your web account. "
-        "Do not send passwords or payment credentials here."
+        "Use /login to verify your email and securely link your existing Spud account. "
+        "Do not send payment credentials here."
     )
 
 
