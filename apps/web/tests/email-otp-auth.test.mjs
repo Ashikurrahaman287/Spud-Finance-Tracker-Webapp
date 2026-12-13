@@ -27,9 +27,19 @@ test("email and OTP validators enforce the configured manual-code format", () =>
   assert.equal(helper.normalizeEmail(" User@Example.COM "), "user@example.com");
   assert.equal(helper.isValidEmail("user@example.com"), true);
   assert.equal(helper.isValidEmail("not-an-email"), false);
-  assert.equal(helper.isValidOtp("123456"), true);
+  assert.equal(helper.isValidOtp("12345678"), true);
+  assert.equal(helper.isValidOtp("123456"), false);
   assert.equal(helper.isValidOtp("12345"), false);
   assert.equal(helper.isValidOtp("1234567"), false);
+  assert.equal(helper.isValidOtp("123456789"), false);
+});
+
+test("email verification input accepts eight-digit codes", async () => {
+  const componentSource = await readFile(
+    path.join(webRoot, "src", "components", "auth", "email-otp-auth-form.tsx"),
+    "utf8",
+  );
+  assert.match(componentSource, /maxLength=\{8\}/);
 });
 
 test("OTP requests distinguish registration from login account creation", async () => {
@@ -73,11 +83,11 @@ test("OTP verification uses the native email code method", async () => {
   const result = await helper.verifyEmailOtp(
     supabase,
     "user@example.com",
-    "123456",
+    "12345678",
   );
   assert.deepEqual(verifyArgs, {
     email: "user@example.com",
-    token: "123456",
+    token: "12345678",
     type: "email",
   });
   assert.equal(result.data.user.id, "user-id");

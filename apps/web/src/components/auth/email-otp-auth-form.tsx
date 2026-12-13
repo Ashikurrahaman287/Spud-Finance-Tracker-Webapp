@@ -258,7 +258,7 @@ export function EmailOtpAuthForm({ mode, initialNotice }: Props) {
                   autoFocus
                   id="verification-code"
                   inputMode="numeric"
-                  maxLength={6}
+                  maxLength={8}
                   name="verificationCode"
                   onChange={(event) =>
                     setCode(event.target.value.replace(/\D/g, ""))

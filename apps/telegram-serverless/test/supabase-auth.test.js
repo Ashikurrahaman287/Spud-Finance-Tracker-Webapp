@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -19,8 +20,17 @@ function makeResponse(status, data) {
 test('normalizes email and validates one-time codes', () => {
   assert.equal(normalizeEmail('  Person@Example.com '), 'person@example.com');
   assert.equal(normalizeEmail('bad email'), null);
-  assert.equal(isValidOtp('123456'), true);
+  assert.equal(isValidOtp('12345678'), true);
+  assert.equal(isValidOtp('123456'), false);
+  assert.equal(isValidOtp('1234567'), false);
+  assert.equal(isValidOtp('123456789'), false);
   assert.equal(isValidOtp('12345x'), false);
+});
+
+test('Telegram Mini App input requires exactly eight digits', async () => {
+  const html = await readFile(new URL('../miniapp/index.html', import.meta.url), 'utf8');
+  assert.match(html, /pattern="\[0-9\]\{8\}"/);
+  assert.match(html, /maxlength="8"/);
 });
 
 test('fails closed when the public project configuration is missing', () => {
@@ -88,13 +98,13 @@ test('verify and resend share the passwordless email OTP flow', async () => {
     },
   });
 
-  await auth.verifyEmailOtp('person@example.com', '123456');
+  await auth.verifyEmailOtp('person@example.com', '12345678');
   await auth.resendEmailOtp('person@example.com');
 
   assert.deepEqual(requests, [
     {
       url: `${config.url}/auth/v1/verify`,
-      body: { email: 'person@example.com', token: '123456', type: 'email' },
+      body: { email: 'person@example.com', token: '12345678', type: 'email' },
     },
     {
       url: `${config.url}/auth/v1/otp`,

@@ -41,7 +41,7 @@ pnpm exec supabase status --output env | Select-String -Pattern '^(API_URL|PUBLI
 
 No hosted project URL or publishable key is configured in this checkout. Do not infer the hosted project ref from `project_id = "finance-tracker"` in `supabase/config.toml`.
 
-The local Auth config enables email signup and confirmation, uses six-digit OTPs with a one-hour lifetime, enforces 12 characters with upper/lowercase, digit, and symbol, and rate-limits email sends to one per 60 seconds. The checked-in confirmation template contains `{{ .Token }}`. A hosted project still needs matching Auth settings and a working SMTP provider; those cannot be verified from this repository.
+The local Auth config enables email signup and confirmation, uses eight-digit OTPs with a one-hour lifetime, enforces 12 characters with upper/lowercase, digit, and symbol, and rate-limits email sends to one per 60 seconds. The checked-in confirmation template contains `{{ .Token }}`. A hosted project still needs matching Auth settings and a working SMTP provider; those cannot be verified from this repository.
 
 ## Registration and Session Design
 

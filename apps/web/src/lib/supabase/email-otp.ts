@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export const OTP_PATTERN = /^\d{6}$/;
+export const OTP_PATTERN = /^\d{8}$/;
 
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();

@@ -1,5 +1,5 @@
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const OTP_PATTERN = /^\d{6,12}$/;
+const OTP_PATTERN = /^\d{8}$/;
 const AUTH_API = '/auth/v1';
 const VERIFY_EMAIL_PATH = `${AUTH_API}/verify`;
 

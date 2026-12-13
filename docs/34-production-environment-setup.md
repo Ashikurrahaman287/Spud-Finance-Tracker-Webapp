@@ -64,7 +64,7 @@ An ignored `apps/bot/.env` exists locally but was not read. No production/Vercel
 
 ## Supabase Auth and SMTP
 
-Local `supabase/config.toml` is development configuration: Site URL and allowed callback use `http://localhost:3000`; email confirmations are enabled; OTP length is six digits; local OTP lifetime is one hour; email resend frequency is 60 seconds. SMTP is commented out. These values do not prove hosted configuration.
+Local `supabase/config.toml` is development configuration: Site URL and allowed callback use `http://localhost:3000`; email confirmations are enabled; OTP length is eight digits; local OTP lifetime is one hour; email resend frequency is 60 seconds. SMTP is commented out. These values do not prove hosted configuration.
 
 For the confirmed production project, the owner must configure and test:
 

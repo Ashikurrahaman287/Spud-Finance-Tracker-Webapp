@@ -106,7 +106,7 @@ test('local Supabase Magic Link email template sends the OTP expected by web log
   assert.doesNotMatch(magicLinkTemplate, /ConfirmationURL|TokenHash/);
 });
 
-test('local Supabase confirmation template uses the configured six-digit OTP', async () => {
+test('local Supabase confirmation template uses the configured eight-digit OTP', async () => {
   const supabaseConfig = await readFile(path.join(supabaseRoot, 'config.toml'), 'utf8');
   const confirmationTemplate = await readFile(
     path.join(supabaseRoot, 'templates', 'confirmation.html'),
@@ -114,7 +114,7 @@ test('local Supabase confirmation template uses the configured six-digit OTP', a
   );
   const emailConfig = supabaseConfig.split('[auth.email]')[1]?.split(/^\[/m)[0] ?? '';
 
-  assert.match(emailConfig, /otp_length\s*=\s*6/);
+  assert.match(emailConfig, /otp_length\s*=\s*8/);
   assert.match(confirmationTemplate, /\{\{\s*\.Token\s*\}\}/);
   assert.doesNotMatch(confirmationTemplate, /ConfirmationURL|TokenHash/);
 });

@@ -156,7 +156,7 @@ setMode(mode);
 verifyForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const code = document.querySelector('#code').value.trim();
-  if (!/^\d{6,12}$/.test(code)) {
+  if (!/^\d{8}$/.test(code)) {
     showStatus('Enter the numeric verification code from your email.', true);
     return;
   }

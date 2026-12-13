@@ -172,13 +172,13 @@ test('invalid and expired OTPs share a generic response and do not associate an 
     },
   });
   await state.service.begin(7, validInput);
-  assert.deepEqual(await state.service.verify(7, { code: '123456' }), {
+  assert.deepEqual(await state.service.verify(7, { code: '12345678' }), {
     status: 'invalid_or_expired_code',
   });
   assert.equal(state.links.has(7), false);
 
   state.setNow(5000);
-  assert.deepEqual(await state.service.verify(7, { code: '123456' }), {
+  assert.deepEqual(await state.service.verify(7, { code: '12345678' }), {
     status: 'registration_expired',
   });
   assert.equal(state.pending.has(7), false);
@@ -187,7 +187,7 @@ test('invalid and expired OTPs share a generic response and do not associate an 
 test('valid signup OTP links Telegram to Supabase and persists the Supabase session', async () => {
   const state = setup();
   await state.service.begin(7, validInput);
-  const result = await state.service.verify(7, { code: '123456', initData: 'signed-init-data' });
+  const result = await state.service.verify(7, { code: '12345678', initData: 'signed-init-data' });
 
   assert.deepEqual(result, { status: 'authenticated' });
   assert.deepEqual(state.calls.find(([name]) => name === 'linkIdentity'), [
@@ -244,7 +244,7 @@ test('login requests OTP without creating a user and preserves mode on resend', 
 test('logout revokes and deletes a persisted Supabase session', async () => {
   const state = setup();
   await state.service.begin(7, validInput);
-  await state.service.verify(7, { code: '123456' });
+  await state.service.verify(7, { code: '12345678' });
 
   assert.deepEqual(await state.service.logout(7), { status: 'logged_out' });
   assert.equal(state.sessions.has(7), false);
@@ -272,9 +272,9 @@ test('OTP verification rate limiting prevents additional guesses', async () => {
   });
   await state.service.begin(7, validInput);
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    await state.service.verify(7, { code: '123456' });
+    await state.service.verify(7, { code: '12345678' });
   }
-  assert.deepEqual(await state.service.verify(7, { code: '123456' }), {
+  assert.deepEqual(await state.service.verify(7, { code: '12345678' }), {
     status: 'rate_limited',
   });
   assert.equal(verifyAttempts, 5);
@@ -301,7 +301,7 @@ test('verified OTP cannot overwrite a Telegram identity bound to another account
   assert.deepEqual(await state.service.begin(7, validInput), {
     status: 'verification_pending',
   });
-  assert.deepEqual(await state.service.verify(7, { code: '123456' }), {
+  assert.deepEqual(await state.service.verify(7, { code: '12345678' }), {
     status: 'login_required',
   });
   assert.deepEqual(state.links.get(7), { supabaseUserId: 'existing-account' });
@@ -316,7 +316,7 @@ test('Telegram identity link conflicts revoke the OTP session and do not persist
     linkIdentityResult: { ok: false, error: { kind: 'conflict' } },
   });
   await state.service.begin(7, validInput);
-  assert.deepEqual(await state.service.verify(7, { code: '123456', initData: 'signed-init-data' }), {
+  assert.deepEqual(await state.service.verify(7, { code: '12345678', initData: 'signed-init-data' }), {
     status: 'login_required',
   });
   assert.equal(state.sessions.has(7), false);

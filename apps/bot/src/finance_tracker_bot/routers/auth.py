@@ -20,7 +20,7 @@ class AuthFlow(StatesGroup):
 
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-OTP_PATTERN = re.compile(r"^\d{6}$")
+OTP_PATTERN = re.compile(r"^\d{8}$")
 OTP_ATTEMPT_LIMIT = 5
 RESEND_COOLDOWN_SECONDS = 60
 
@@ -129,7 +129,7 @@ async def receive_otp(
 ) -> None:
     otp = message.text.strip()
     if not is_valid_otp(otp):
-        await message.answer("Enter the six-digit verification code from your email.")
+        await message.answer("Enter the eight-digit verification code from your email.")
         return
 
     data = await state.get_data()

@@ -42,7 +42,7 @@ Copy `apps/web/.env.example` to ignored `apps/web/.env.local` after creating the
 - `NEXT_PUBLIC_APP_URL`: optional canonical HTTPS origin for email-change redirects; local development can fall back to the current origin.
 - `SUPABASE_SECRET_KEY`: server-only key used only by the signed bot API's privileged RPC client. The legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted only as a fallback when this variable is absent. Neither key is used by browser clients or normal session-scoped data access.
 
-The local `supabase/config.toml` enables email signup and confirmation, configures a six-digit OTP and a 60-second resend interval, and allows `http://localhost:3000/auth/callback`. It configures separate OTP-only templates for signup confirmation and Magic Link login. The hosted project does not inherit local configuration: its Auth provider, both email templates, SMTP, Site URL, and redirect allow-list require manual Dashboard configuration. The production SMTP sender and hosted project are not confirmed.
+The local `supabase/config.toml` enables email signup and confirmation, configures an eight-digit OTP and a 60-second resend interval, and allows `http://localhost:3000/auth/callback`. It configures separate OTP-only templates for signup confirmation and Magic Link login. The hosted project does not inherit local configuration: its Auth provider, both email templates, SMTP, Site URL, and redirect allow-list require manual Dashboard configuration. The production SMTP sender and hosted project are not confirmed.
 
 ### OTP email templates
 

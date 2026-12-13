@@ -57,9 +57,11 @@ def _message(text: str = "", telegram_user_id: int = 91) -> SimpleNamespace:
 def test_email_and_otp_validation() -> None:
     assert is_valid_email(" User@Example.COM ")
     assert not is_valid_email("not-an-email")
-    assert is_valid_otp("123456")
+    assert is_valid_otp("12345678")
+    assert not is_valid_otp("123456")
     assert not is_valid_otp("12345")
     assert not is_valid_otp("1234567")
+    assert not is_valid_otp("123456789")
 
 
 def test_supabase_auth_client_requests_and_verifies_otp() -> None:
@@ -87,7 +89,7 @@ def test_supabase_auth_client_requests_and_verifies_otp() -> None:
         )
 
         await auth.request_otp("user@example.com")
-        identity = await auth.verify_otp("user@example.com", "123456")
+        identity = await auth.verify_otp("user@example.com", "12345678")
         await auth.ensure_profile(identity.access_token)
 
         otp_request = requests[0]
@@ -101,7 +103,7 @@ def test_supabase_auth_client_requests_and_verifies_otp() -> None:
         verify_request = requests[1]
         assert json.loads(verify_request.content) == {
             "email": "user@example.com",
-            "token": "123456",
+            "token": "12345678",
             "type": "email",
         }
         assert identity == SupabaseIdentity(
@@ -216,10 +218,10 @@ def test_email_request_moves_to_otp_and_verification_links_same_user() -> None:
         assert await state.get_state() == AuthFlow.otp
         auth.request_otp.assert_awaited_once_with("user@example.com")
 
-        await receive_otp(_message("123456"), state, auth, api)
+        await receive_otp(_message("12345678"), state, auth, api)
 
         assert await state.get_state() is None
-        auth.verify_otp.assert_awaited_once_with("user@example.com", "123456")
+        auth.verify_otp.assert_awaited_once_with("user@example.com", "12345678")
         auth.ensure_profile.assert_awaited_once_with("access-token")
         api.issue_pairing_token.assert_awaited_once_with("access-token")
         api.pair.assert_awaited_once_with(
@@ -245,7 +247,7 @@ def test_invalid_otp_keeps_authentication_pending() -> None:
             )
         )
         api = SimpleNamespace()
-        message = _message("000000")
+        message = _message("00000000")
 
         await receive_otp(message, state, auth, api)
 
