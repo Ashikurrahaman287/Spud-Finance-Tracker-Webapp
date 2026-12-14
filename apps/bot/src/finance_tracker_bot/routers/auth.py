@@ -1,15 +1,20 @@
 import logging
 import re
 import time
+from typing import Any
 
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message
+from aiogram.types import Message, User
 
 from ..services.api_client import BackendApiClient, BackendApiError
-from ..services.supabase_auth import SupabaseAuthClient, SupabaseAuthError
+from ..services.supabase_auth import (
+    SupabaseAuthClient,
+    SupabaseAuthError,
+    SupabaseIdentity,
+)
 from .health import _require_private
 
 router = Router(name="authentication")
@@ -23,8 +28,10 @@ class AuthFlow(StatesGroup):
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 OTP_PATTERN = re.compile(r"^\d{8}$")
+PAIRING_TOKEN_PATTERN = re.compile(r"^[a-f0-9]{64}$", re.IGNORECASE)
 OTP_ATTEMPT_LIMIT = 5
 RESEND_COOLDOWN_SECONDS = 60
+INVALID_PAIRING_TOKEN = "Pairing token is invalid, expired, or already used"
 
 
 def normalize_email(value: str) -> str:
@@ -38,6 +45,51 @@ def is_valid_email(value: str) -> bool:
 
 def is_valid_otp(value: str) -> bool:
     return OTP_PATTERN.fullmatch(value.strip()) is not None
+
+
+async def _pair_with_recovery(
+    api: BackendApiClient,
+    identity: SupabaseIdentity,
+    token: str,
+    telegram_user: User,
+) -> dict[str, Any]:
+    retry_status_code: int | None = None
+    try:
+        return await api.pair(
+            token,
+            telegram_user.id,
+            telegram_user.username,
+            telegram_user.first_name,
+            telegram_user.last_name,
+        )
+    except BackendApiError as error:
+        retry_status_code = error.status_code
+        retryable = (
+            retry_status_code is None
+            or retry_status_code >= 500
+            or (
+                retry_status_code == 409
+                and str(error) == INVALID_PAIRING_TOKEN
+            )
+        )
+        if not retryable:
+            raise
+
+    logger.warning(
+        "Telegram pairing request failed (HTTP %s); retrying once with a fresh token",
+        retry_status_code or "unavailable",
+    )
+    pairing = await api.issue_pairing_token(identity.access_token)
+    retry_token = pairing.get("token")
+    if not isinstance(retry_token, str) or not PAIRING_TOKEN_PATTERN.fullmatch(retry_token):
+        raise BackendApiError("Finance Tracker backend returned an invalid pairing response.")
+    return await api.pair(
+        retry_token,
+        telegram_user.id,
+        telegram_user.username,
+        telegram_user.first_name,
+        telegram_user.last_name,
+    )
 
 
 async def _answer_auth_error(message: Message, error: SupabaseAuthError) -> None:
@@ -188,7 +240,7 @@ async def receive_otp(
         return
 
     token = pairing.get("token")
-    if not isinstance(token, str):
+    if not isinstance(token, str) or not PAIRING_TOKEN_PATTERN.fullmatch(token):
         logger.warning("Telegram pairing-token response was invalid")
         await state.clear()
         await message.answer(
@@ -199,13 +251,7 @@ async def receive_otp(
 
     telegram_user = message.from_user
     try:
-        result = await api.pair(
-            token,
-            telegram_user.id,
-            telegram_user.username,
-            telegram_user.first_name,
-            telegram_user.last_name,
-        )
+        result = await _pair_with_recovery(api, identity, token, telegram_user)
     except BackendApiError as error:
         logger.warning(
             "Telegram account pairing failed (HTTP %s)",

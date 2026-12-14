@@ -6,7 +6,7 @@
 
 | Capability | Current evidence |
 | --- | --- |
-| `/start`, `/help`, `/link`, `/settings` | Implemented in `apps/bot/src/finance_tracker_bot/routers/health.py`; private chat required for linking. |
+| `/start`, `/help`, `/login`, `/settings` | Implemented in `apps/bot/src/finance_tracker_bot/routers/health.py`; OTP login automatically associates the verified Telegram ID with the Supabase Auth user. |
 | `/income`, `/expense` | Multi-step amount, dynamic categories, optional description, local-date input, confirmation/cancel, 20-minute FSM draft expiry. |
 | `/cancel` | Clears active transaction and debt/credit FSM operation. |
 | `/debt`, `/credit` | Create/list/details/history; debt repayment and credit collection; principal, interest, fees, dates, confirmation, idempotency IDs. |

@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     return apiError(
       request,
       'INTERNAL_ERROR',
-      'A pairing code could not be issued',
+      'Telegram identity verification could not be prepared',
       500,
     );
 

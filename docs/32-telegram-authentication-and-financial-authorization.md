@@ -2,9 +2,9 @@
 
 ## Decision
 
-**Recommendation: retain the restricted backend gateway; do not delegate or persist a user's Supabase JWT in the Telegram bot.** Supabase Auth remains the sole user identity authority. The gateway must resolve every Telegram identity against the canonical Postgres `telegram_accounts` mapping and validate workspace access inside each financial RPC.
+**Recommendation: retain the restricted backend gateway; do not delegate or persist a user's Supabase JWT in the Telegram bot.** Supabase Auth remains the sole user identity authority. Both web and Telegram OTP resolve an email to the same Auth UUID; the gateway resolves each Telegram identity against canonical Postgres `telegram_accounts` and validates workspace access inside each financial RPC.
 
-This is a conditional architecture decision, not a production-readiness approval. The manual pairing-code UX, missing unlink/revocation path, caller-supplied Telegram ID provenance, legacy password-reset routes, and divergent Telegram Serverless identity path must be resolved or explicitly accepted before financial use is enabled.
+This is a conditional architecture decision, not a production-readiness approval. The manual pairing-code UX has been removed in favor of automatic OTP login. The missing unlink/revocation path, caller-supplied Telegram ID provenance, legacy password-reset routes, and divergent Telegram Serverless identity path must be resolved or explicitly accepted before financial use is enabled.
 
 No hosted project was contacted, no migration was applied, and no runtime or ledger code was changed for this audit.
 
@@ -38,7 +38,7 @@ sequenceDiagram
 
 The HMAC proves the caller possesses the bot-service secret. The RPC separately maps the submitted Telegram numeric ID to an active Supabase profile and workspace. These are distinct checks: HMAC alone does not establish which Telegram user originated the request.
 
-Current linking is a second flow: an authenticated web user requests a 32-byte random pairing token; the database stores its digest with the Auth UUID and ten-minute expiry; Settings displays the raw token; the user manually sends `/link <token>`; the bot forwards that token and its Telegram `from_user.id` through the signed API; the service-only pairing RPC consumes the digest and links the Telegram ID to that existing profile.
+Telegram association happens automatically after `/login` verifies an email OTP. The bot receives the Supabase Auth user UUID and short-lived access token, initializes the profile if necessary, requests an internal random pairing token, and submits it with Telegram's numeric `from_user.id` through the signed API. Only a token digest is stored with the Auth UUID and ten-minute expiry; the user never sees or enters the token. The service-only pairing RPC atomically consumes it and rejects conflicting Telegram-to-user associations.
 
 ## Security Audit
 
@@ -51,7 +51,7 @@ Current linking is a second flow: an authenticated web user requests a 32-byte r
 
 ### Identity and database authorization
 
-- Pairing is bound to the authenticated web user's `auth.uid()`. The token is random, stored as a digest, single-use, ten-minute limited, and prevents linking one active Telegram ID to a different profile.
+- Pairing is bound to the Supabase Auth identity returned by OTP verification. The token is random, stored as a digest, single-use, ten-minute limited, hidden from the user, and prevents linking one active Telegram ID to a different profile.
 - Financial/category RPCs do not accept a Supabase `user_id` or `workspace_id` from the request. They resolve the submitted Telegram ID through an active `telegram_accounts` row, require an active profile, find active workspace membership, and require exactly one active workspace. Writes require owner/editor; summary/category reads allow active members.
 - Bot RPCs are `SECURITY DEFINER`, pin `search_path`, disable row security internally, and are explicitly revoked from `PUBLIC`, `anon`, and `authenticated`; grants are to `service_role` only. The functions perform their own identity, workspace, account, category, amount, and idempotency checks.
 - Direct web RLS is workspace-scoped. An active member can read transactions in that workspace; it is not creator-only isolation. The bot summary also returns workspace transactions. Cross-workspace separation is enforced, but members of one shared workspace intentionally share financial visibility under current policy.
@@ -60,7 +60,7 @@ Current linking is a second flow: an authenticated web user requests a 32-byte r
 
 ### Linking, logout, and revocation
 
-- The Settings page displays a bearer pairing token and instructs the user to paste it into Telegram. This violates the no-user-facing-pairing-code requirement and exposes a reusable-for-ten-minutes secret to chat history, screenshots, forwarding, and bot update handling.
+- Settings no longer issues or displays pairing tokens; it gives read-only association status and directs users to same-email OTP login in Telegram. The token remains an internal backend capability and is never sent as user-entered chat content.
 - The web Telegram status API is read-only. There is no active unlink or revoke endpoint, and the Python bot has no `/logout` command. Signing out of the webapp does not mark `telegram_accounts` unlinked; bot authorization remains active until the mapping is revoked through another means.
 - `provision_telegram_identity` and `lookup_telegram_auth_user` are legacy, service-role-only functions for a pre-created synthetic Telegram Auth identity. No active caller was found in the Python bot, Next.js source, or Telegram Serverless source. Their deployed usage still needs operator verification before any retirement. Do not use this path to create or link a second Auth identity for a web user.
 
@@ -91,13 +91,13 @@ Current linking is a second flow: an authenticated web user requests a 32-byte r
 
 1. Supabase Auth remains the only user authentication authority. Users authenticate on the web with email OTP; Telegram must not create synthetic or duplicate Auth identities.
 2. Keep Postgres `telegram_accounts` as the sole authoritative Telegram-to-Auth mapping for financial access. Resolve it on every request; do not accept caller-supplied Supabase user or workspace IDs.
-3. Replace the manually displayed/copied pairing code with a web-initiated one-time Telegram deep-link handoff. Bind a random, short-lived, single-use token digest to the authenticated `auth.uid()`; place only the opaque token in the Telegram start parameter, never render it as a code or log it, and consume it against the Telegram identity from the update. A deep-link token remains a bearer capability and needs expiry, replay protection, and redaction.
+3. Keep Telegram association automatic after Supabase OTP verification. Bind an internal random, short-lived, single-use token digest to the verified Auth UUID; never render or log the token, and consume it against the Telegram identity from the update. Test same-email identity resolution, retry behavior, replay rejection, and conflicts.
 4. Add authenticated web unlink/revoke and a private Telegram `/logout` path. Revocation must mark the canonical mapping inactive immediately, invalidate outstanding link requests, and make all subsequent RPCs fail closed. Record actor and time without logging bearer material.
 5. Establish Telegram update provenance. Prefer a Telegram webhook received by a trusted backend endpoint with Telegram's configured webhook secret token; the endpoint should validate the raw update and derive `from.id` itself before invoking the same authorization RPC. If retaining long polling, document the bot process and its HMAC secret as a trusted identity-attestation boundary and explicitly accept the residual risk that its compromise can impersonate any linked ID. Do not describe the HMAC as user authentication.
 6. Keep RPC operations narrow and validate active profile, active Telegram mapping, workspace count, role, account, category, amount, date, and idempotency on every write. Add per-Telegram-user and per-route rate limits, anomaly monitoring, secret rotation, and an incident kill switch. Keep the Supabase secret out of the bot and browser; audit whether a lower-privilege database credential or isolated RPC execution service can reduce the service-role blast radius.
 7. Remove/retire password reset and unused password Auth UI if passwordless-only is a firm product requirement. Keep OTP responses non-enumerating, rate-limited, and out of ordinary chat. Verify OTP expiry and session policies in the selected Supabase project before launch.
 8. Disable the separate Telegram Serverless identity-linking flow for financial actions or migrate it to the same web-authenticated linking endpoint and canonical Postgres mapping. Verify whether the legacy synthetic-identity provisioning RPC is used in any deployed environment before revoking its grants or removing it.
-9. Remove the unnecessary Auth UUID from the pairing API response and correct documentation that claims tgcloud stores persistent Supabase sessions.
+9. Keep internal pairing responses minimal and correct documentation that claims tgcloud stores persistent Supabase sessions.
 
 ## Session Lifecycle
 
@@ -106,7 +106,7 @@ Current linking is a second flow: an authenticated web user requests a 32-byte r
 - **Web logout:** Call Supabase Auth sign-out and clear cookies. Test whether the chosen sign-out scope revokes only the current session or all sessions; do not infer Telegram unlink from web logout.
 - **Telegram authorization:** Do not create a second Supabase session or persist access/refresh JWTs for the financial bot. Telegram is an external identity association authorized by a web-authenticated owner and checked server-side on each operation.
 - **Telegram revocation:** Unlinking invalidates the Postgres mapping and pending pairing grants. Subsequent categories, summaries, and writes must return unauthenticated/forbidden without disclosing whether another Telegram ID is linked.
-- **Account creation:** Only the web OTP flow creates/initializes the user's Auth profile and workspace. The bot may link an already authenticated Auth identity; it must not create an alternate synthetic-email user.
+- **Account creation:** Email OTP through either interface resolves to the same Supabase Auth UUID. Profile initialization uses that UUID; Telegram must not create an alternate synthetic identity.
 
 ## Transaction Draft Reliability
 
@@ -125,7 +125,7 @@ Durable drafts are not part of this task. For a later task, use a backend-owned 
 - `pnpm telegram:test`: 31 passed, 1 failed. The `/start` dispatch test expects the older “do not send passwords” copy while the current handler says “do not send verification codes”; no runtime code was changed in this audit.
 - No hosted Auth provider, session expiry/revocation, or production Telegram request was exercised. The Serverless session helper tests do not prove that a persistent session is wired into the runtime.
 
-- Manual user-visible pairing code and missing Telegram unlink/revoke support.
+- Missing Telegram unlink/revoke support.
 - HMAC caller can choose a Telegram ID; update provenance is not independently proven to the backend.
 - Server-role credential is broad and bypasses RLS; RPC-only grants do not mitigate a leaked key.
 - Password reset/update UI conflicts with a strict passwordless-only requirement.
@@ -138,7 +138,7 @@ Durable drafts are not part of this task. For a later task, use a backend-owned 
 
 1. Confirm the canonical product policy: web email OTP only, no Telegram-created Auth users, and workspace-member transaction visibility as intended.
 2. Inventory deployed bot runtimes and callers of the legacy provisioning functions; select one active Telegram integration and disable or consolidate the other.
-3. Replace the visible `/link` code flow with a web-session-initiated deep-link handoff, retaining only a hashed, expiring, single-use server-side grant.
+3. Keep the current automatic OTP-to-Telegram association; verify same-email identity resolution, retry behavior, replay rejection, and conflicts while keeping the one-use grant internal.
 4. Add an authenticated unlink operation and private Telegram logout; make the mapping status the immediate authorization revocation switch.
 5. Decide the Telegram update trust boundary. Implement a webhook verifier or formally accept and mitigate the trusted-poller/HMAC residual risk; add per-user rate limits and alerting either way.
 6. Review service-role isolation, rotate secrets through the secret manager, remove the pairing response's Auth UUID, and verify that logs redact OTPs, HMAC secrets, pairing capabilities, and tokens.

@@ -2,7 +2,7 @@
 
 ## Account Creation Boundary
 
-Users may create accounts through the website with passwordless Supabase email OTP sign-up. Telegram identity remains a separate, optional association that users link from an authenticated web session. Telegram usernames are never authentication factors. This current behavior conflicts with `TASK/Task07`'s Telegram-only account-creation requirement and must be reconciled before public launch.
+Users authenticate through passwordless Supabase email OTP on the website or in the Telegram bot. Both interfaces resolve to the same Supabase Auth UUID for a given email; Telegram login automatically associates the Telegram identity with that UUID. Telegram usernames are never authentication factors.
 
 The immutable external identity is the positive `telegram_user_id` `BIGINT`. `telegram_username`, first name, and last name are mutable display metadata. A Telegram identity is unique across the `telegram_accounts` table and active association is enforced in provisioning and pairing operations.
 
@@ -19,15 +19,15 @@ The bot update table prevents repeated update processing. Profile and Telegram a
 
 ## Pairing Lifecycle
 
-Authenticated existing users may call `issue_telegram_pairing_token` to invalidate prior active pairings and issue a new 10-minute token. The database stores only a SHA-256-style 64-character token digest, never the raw pairing token.
+After OTP verification, the bot requests an internal one-use token for the verified Supabase Auth identity. The token expires in 10 minutes, is never displayed to or entered by the user, and only its SHA-256-style 64-character digest is stored.
 
 `consume_telegram_pairing` is service-role-only. It verifies the digest, expiry, one-time consumption, numeric Telegram ID, and cross-user conflicts before atomically consuming the pairing and updating the Telegram association.
 
-No browser or public API may submit arbitrary Telegram ID ownership. Pairing cannot create a Supabase account; it links an already provisioned authenticated identity.
+No browser or public API may submit arbitrary Telegram ID ownership. The pairing operation does not create an Auth identity; it binds the Telegram ID to the identity established by Supabase OTP. Existing same-user associations are idempotent, while cross-user conflicts fail closed.
 
 ## Credentials and Recovery
 
-Supabase Auth owns passwords and sessions. Passwords are not derived from Telegram IDs or usernames, and no plaintext or hashed password is stored by application tables. Website sign-up verifies email using a Supabase OTP, then creates the user's own profile through RLS and sends them to workspace onboarding. The profile does not automatically gain a Telegram association; account linking remains an explicit one-time code flow. Password recovery uses Supabase email recovery.
+Supabase Auth owns the user identity and sessions. Telegram IDs and usernames are never used to generate credentials. Email OTP verification initializes the profile under the same Auth UUID used by the webapp; Telegram association is automatic after successful verification. The pairing token remains an internal backend capability, not a credential users share.
 
 ## Bot-to-Backend Security
 

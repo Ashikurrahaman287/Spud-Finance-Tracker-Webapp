@@ -1,12 +1,23 @@
 import hashlib
 import hmac
 import json
+import re
 import time
 import uuid
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+
+
+_UUID_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+
+
+def _is_uuid(value: str) -> bool:
+    return _UUID_PATTERN.fullmatch(value) is not None
 
 
 class BackendApiError(Exception):
@@ -105,7 +116,7 @@ class BackendApiClient:
         transaction_date: str,
         draft_id: str,
     ) -> dict[str, Any]:
-        return await self._post(
+        result = await self._post(
             "/api/internal/bot/v1/transactions",
             {
                 "telegram_user_id": telegram_user_id,
@@ -117,6 +128,22 @@ class BackendApiClient:
                 "draft_id": draft_id,
             },
         )
+        transaction_id = result.get("transaction_id")
+        amount_minor = result.get("amount_minor")
+        if (
+            not isinstance(transaction_id, str)
+            or not _is_uuid(transaction_id)
+            or not isinstance(result.get("currency_code"), str)
+            or re.fullmatch(r"[A-Z]{3}", result["currency_code"]) is None
+            or not isinstance(amount_minor, int)
+            or isinstance(amount_minor, bool)
+            or amount_minor <= 0
+            or not isinstance(result.get("duplicate"), bool)
+        ):
+            raise BackendApiError(
+                "Finance Tracker backend could not confirm transaction persistence."
+            )
+        return result
 
     async def categories(self, telegram_user_id: int, transaction_type: str) -> dict[str, Any]:
         return await self._post(

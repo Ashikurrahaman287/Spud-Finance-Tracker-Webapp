@@ -61,6 +61,7 @@ async def _transaction_state(transaction_type: str = "income") -> FSMContext:
             "category": "Food" if transaction_type == "expense" else "Salary",
             "description": "Lunch",
             "transaction_date": "2026-12-11",
+            "currency_code": "BDT",
             "draft_id": "4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
             "created_at": time.time(),
         }
@@ -91,7 +92,12 @@ def test_confirm_successful_income_and_expense(transaction_type: str, category: 
 
         api = SimpleNamespace(
             record_transaction=AsyncMock(
-                return_value={"currency_code": "BDT", "amount_minor": 25000, "duplicate": False}
+                return_value={
+                    "transaction_id": "25000000-0000-4000-8000-000000000001",
+                    "currency_code": "BDT",
+                    "amount_minor": 25000,
+                    "duplicate": False,
+                }
             )
         )
         callback = SimpleNamespace(
@@ -112,6 +118,7 @@ def test_confirm_successful_income_and_expense(transaction_type: str, category: 
             "4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
         )
         assert await state.get_state() is None
+        callback.answer.assert_awaited_once_with("Saved")
 
     asyncio.run(run_test())
 
@@ -121,7 +128,12 @@ def test_duplicate_confirmation_submits_only_once() -> None:
         state = await _transaction_state()
         api = SimpleNamespace(
             record_transaction=AsyncMock(
-                return_value={"currency_code": "BDT", "amount_minor": 25000, "duplicate": False}
+                return_value={
+                    "transaction_id": "25000000-0000-4000-8000-000000000001",
+                    "currency_code": "BDT",
+                    "amount_minor": 25000,
+                    "duplicate": False,
+                }
             )
         )
         callback = SimpleNamespace(
@@ -132,6 +144,35 @@ def test_duplicate_confirmation_submits_only_once() -> None:
         await confirm_transaction(callback, state, api)
 
         api.record_transaction.assert_awaited_once()
+
+    asyncio.run(run_test())
+
+
+def test_missing_persistence_confirmation_keeps_draft_without_success_message() -> None:
+    async def run_test() -> None:
+        state = await _transaction_state()
+        api = SimpleNamespace(
+            record_transaction=AsyncMock(
+                return_value={
+                    "currency_code": "BDT",
+                    "amount_minor": 25000,
+                    "duplicate": False,
+                }
+            )
+        )
+        callback = SimpleNamespace(
+            from_user=SimpleNamespace(id=91),
+            message=None,
+            answer=AsyncMock(),
+        )
+
+        await confirm_transaction(callback, state, api)
+
+        assert await state.get_state() == TransactionFlow.confirmation
+        callback.answer.assert_awaited_once_with(
+            "Could not confirm the save",
+            show_alert=True,
+        )
 
     asyncio.run(run_test())
 
@@ -190,6 +231,10 @@ def test_backend_error_keeps_draft_for_retry() -> None:
         await confirm_transaction(callback, state, api)
 
         assert await state.get_state() == TransactionFlow.confirmation
+        callback.answer.assert_awaited_once_with(
+            "Could not save this transaction",
+            show_alert=True,
+        )
 
     asyncio.run(run_test())
 

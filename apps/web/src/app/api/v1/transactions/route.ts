@@ -53,6 +53,7 @@ export async function GET(request: Request) {
   if (!userId) return apiError(request, "UNAUTHENTICATED", "Authentication is required", 401);
   const url = new URL(request.url);
   const cursor = url.searchParams.get("cursor");
+  const workspaceId = url.searchParams.get("workspace_id");
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? 25) || 25));
   const type = url.searchParams.get("type") ?? "";
   const status = url.searchParams.get("status") ?? "";
@@ -63,7 +64,12 @@ export async function GET(request: Request) {
   const categoryId = url.searchParams.get("category_id") ?? "";
 
   const supabase = await createSupabaseServerClient();
-  const { data: membership } = await supabase.from("workspace_members").select("workspace_id,workspaces(timezone)").eq("user_id", userId).eq("status", "active").order("joined_at", { ascending: true }).limit(1).maybeSingle();
+  if (workspaceId && !UUID_PATTERN.test(workspaceId)) return apiError(request, "VALIDATION_ERROR", "Invalid workspace", 400);
+  let membershipQuery = supabase.from("workspace_members").select("workspace_id,workspaces(timezone)").eq("user_id", userId).eq("status", "active");
+  if (workspaceId) membershipQuery = membershipQuery.eq("workspace_id", workspaceId);
+  const { data: membership, error: membershipError } = await membershipQuery.order("joined_at", { ascending: true }).limit(1).maybeSingle();
+  if (membershipError) return apiError(request, "INTERNAL_ERROR", "Workspace access could not be verified", 500);
+  if (workspaceId && !membership) return apiError(request, "FORBIDDEN", "Workspace access is required", 403);
   if (!membership) return success(request, { items: [], next_cursor: null, limit });
 
   if (type && !["income", "expense", "transfer"].includes(type)) return apiError(request, "VALIDATION_ERROR", "Invalid transaction type", 400);

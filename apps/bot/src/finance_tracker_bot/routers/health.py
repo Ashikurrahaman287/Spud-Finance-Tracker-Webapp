@@ -6,7 +6,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandObject
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -37,7 +37,6 @@ BOT_COMMANDS = [
     BotCommand(command="today", description="Today's financial report"),
     BotCommand(command="l7", description="Financial report for 7 days"),
     BotCommand(command="l30", description="Financial report for 30 days"),
-    BotCommand(command="link", description="Link your web account"),
     BotCommand(command="settings", description="Account setup information"),
 ]
 
@@ -68,6 +67,18 @@ def _is_minor_amount(value: object) -> bool:
         (isinstance(value, int) and not isinstance(value, bool))
         or (isinstance(value, str) and re.fullmatch(r"-?\d+", value) is not None)
     )
+
+
+def _expected_minor_amount(value: object, currency: object) -> int | None:
+    if not isinstance(value, str) or not isinstance(currency, str):
+        return None
+    try:
+        amount = Decimal(value) * (10**_minor_units(currency))
+    except InvalidOperation:
+        return None
+    if not amount.is_finite() or amount != amount.to_integral_value():
+        return None
+    return int(amount)
 
 
 def _parse_transaction_amount(raw: str) -> str | None:
@@ -153,39 +164,12 @@ async def help_command(message: Message) -> None:
     )
 
 
-@router.message(Command("link", ignore_case=True))
-async def link(message: Message, command: CommandObject, api: BackendApiClient) -> None:
-    if not await _require_private(message):
-        return
-    token = (command.args or "").strip()
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", token):
-        await message.answer(
-            "To link your account, sign in to the Finance Tracker website, open Settings, "
-            "generate a one-time Telegram pairing code, then send /link followed by that code here. "
-            "The code expires in 10 minutes."
-        )
-        return
-
-    telegram_user = message.from_user
-    try:
-        await api.pair(
-            token,
-            telegram_user.id,
-            telegram_user.username,
-            telegram_user.first_name,
-            telegram_user.last_name,
-        )
-    except BackendApiError as error:
-        await message.answer(str(error))
-        return
-    await message.answer("Your Telegram account is now linked. Use /help to see the available commands.")
-
-
 @router.message(Command("settings", ignore_case=True))
 async def settings(message: Message) -> None:
     await message.answer(
         "Manage your profile, preferred currency, and workspace on the Finance Tracker website. "
-        "To connect Telegram, generate a one-time pairing code in website Settings, then use /link <code>."
+        "To use the same account here, send /login in this private chat and verify the same email address "
+        "you use on the website. Your Telegram account will be connected automatically."
     )
 
 
@@ -391,8 +375,33 @@ async def confirm_transaction(callback: CallbackQuery, state: FSMContext, api: B
         return
     currency = result.get("currency_code")
     amount_minor = result.get("amount_minor")
-    if not isinstance(currency, str) or not isinstance(amount_minor, int):
-        await callback.answer("The backend response was invalid", show_alert=True)
+    expected_currency = data.get("currency_code")
+    expected_amount_minor = _expected_minor_amount(
+        data.get("amount"),
+        expected_currency,
+    )
+    transaction_id = result.get("transaction_id")
+    if (
+        not isinstance(transaction_id, str)
+        or re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            transaction_id,
+            re.IGNORECASE,
+        )
+        is None
+        or not isinstance(currency, str)
+        or currency != expected_currency
+        or not isinstance(amount_minor, int)
+        or isinstance(amount_minor, bool)
+        or amount_minor != expected_amount_minor
+        or not isinstance(result.get("duplicate"), bool)
+    ):
+        await callback.answer("Could not confirm the save", show_alert=True)
+        if isinstance(callback.message, Message):
+            await callback.message.answer(
+                "The backend did not confirm a matching saved transaction. "
+                "Your draft is still available; confirm again to retry safely."
+            )
         return
     label = str(data["transaction_type"]).title()
     suffix = " (already recorded)" if result.get("duplicate") is True else ""

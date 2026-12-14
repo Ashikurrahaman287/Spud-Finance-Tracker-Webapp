@@ -46,7 +46,11 @@ DECLARE
   v_income_transaction_id uuid;
   v_income_result jsonb;
   v_workspace_id uuid := '92000000-0000-0000-0000-000000000001';
+  v_transaction_date date := timezone('Asia/Dhaka', now())::date;
   v_unlinked_rejected boolean := false;
+  v_duplicate_conflict boolean := false;
+  v_transaction_count integer;
+  v_entry_count integer;
   v_other_summary jsonb;
 BEGIN
   IF NOT public.consume_bot_request_nonce(v_nonce, now()) THEN
@@ -54,6 +58,16 @@ BEGIN
   END IF;
   IF public.consume_bot_request_nonce(v_nonce, now()) THEN
     RAISE EXCEPTION 'A replayed bot nonce was accepted';
+  END IF;
+  IF public.consume_bot_request_nonce(
+    '94000000-0000-0000-0000-000000000002', now() - interval '6 minutes'
+  ) THEN
+    RAISE EXCEPTION 'An expired bot nonce timestamp was accepted';
+  END IF;
+  IF public.consume_bot_request_nonce(
+    '94000000-0000-0000-0000-000000000003', now() + interval '31 seconds'
+  ) THEN
+    RAISE EXCEPTION 'A future bot nonce timestamp was accepted';
   END IF;
 
   v_pair_user_id := public.consume_telegram_pairing(
@@ -76,7 +90,7 @@ BEGIN
 
   v_result := public.bot_post_income_expense(
     v_telegram_user_id, 'expense', 250, 'Food', 'Lunch',
-    timezone('Asia/Dhaka', now())::date, 'tg:9100000001:1'
+    v_transaction_date, 'tg:9100000001:1'
   );
   v_transaction_id := (v_result->>'transaction_id')::uuid;
   IF v_result->>'currency_code' <> 'BDT'
@@ -87,23 +101,63 @@ BEGIN
 
   v_duplicate := public.bot_post_income_expense(
     v_telegram_user_id, 'expense', 250, 'Food', 'Lunch',
-    timezone('Asia/Dhaka', now())::date, 'tg:9100000001:1'
+    v_transaction_date, 'tg:9100000001:1'
   );
   IF (v_duplicate->>'transaction_id')::uuid <> v_transaction_id
      OR v_duplicate->>'duplicate' <> 'true' THEN
     RAISE EXCEPTION 'Replayed Telegram transaction was not idempotent';
   END IF;
 
+  BEGIN
+    PERFORM public.bot_post_income_expense(
+      v_telegram_user_id, 'expense', 251, 'Food', 'Lunch',
+      v_transaction_date, 'tg:9100000001:1'
+    );
+  EXCEPTION WHEN unique_violation THEN
+    v_duplicate_conflict := true;
+  END;
+  IF NOT v_duplicate_conflict THEN
+    RAISE EXCEPTION 'A reused Telegram transaction key with a different amount was accepted';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM public.transactions
     WHERE id = v_transaction_id AND workspace_id = v_workspace_id AND source = 'telegram'
-      AND transaction_type = 'expense' AND amount_minor = 25000
+      AND created_by = v_user_id AND transaction_type = 'expense' AND amount_minor = 25000
+      AND currency_code = 'BDT' AND status = 'posted'
+      AND idempotency_key = 'tg:9100000001:1'
+      AND transaction_date = (
+        v_transaction_date::timestamp AT TIME ZONE 'Asia/Dhaka'
+      )
   ) OR NOT EXISTS (
     SELECT 1 FROM public.account_entries
     WHERE transaction_id = v_transaction_id AND account_id = v_account_id
       AND amount_minor = -25000 AND currency_code = 'BDT'
   ) THEN
     RAISE EXCEPTION 'Telegram expense did not create its transaction and ledger entry';
+  END IF;
+  SELECT count(*) INTO v_transaction_count
+  FROM public.transactions
+  WHERE workspace_id = v_workspace_id AND source = 'telegram'
+    AND idempotency_key = 'tg:9100000001:1';
+  SELECT count(*) INTO v_entry_count
+  FROM public.account_entries
+  WHERE transaction_id = v_transaction_id;
+  IF v_transaction_count <> 1 OR v_entry_count <> 1 THEN
+    RAISE EXCEPTION 'A repeated or rejected transaction created duplicate financial effects';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.transactions AS t
+    JOIN public.workspace_members AS wm
+      ON wm.workspace_id = t.workspace_id
+     AND wm.user_id = v_user_id
+     AND wm.status = 'active'
+    WHERE t.id = v_transaction_id
+      AND t.workspace_id = v_workspace_id
+      AND t.status = 'posted'
+  ) THEN
+    RAISE EXCEPTION 'The webapp workspace query could not retrieve the Telegram transaction';
   END IF;
 
   IF NOT EXISTS (
@@ -122,7 +176,7 @@ BEGIN
 
   v_income_result := public.bot_post_income_expense(
     v_telegram_user_id, 'income', 5000, 'Salary', 'Monthly pay',
-    timezone('Asia/Dhaka', now())::date, 'tg:9100000001:income-1'
+    v_transaction_date, 'tg:9100000001:income-1'
   );
   v_income_transaction_id := (v_income_result->>'transaction_id')::uuid;
   IF (v_income_result->>'amount_minor')::bigint <> 500000
@@ -138,7 +192,7 @@ BEGIN
   BEGIN
     PERFORM public.bot_post_income_expense(
       v_telegram_user_id, 'expense', 250, 'Salary', 'Wrong type',
-      timezone('Asia/Dhaka', now())::date, 'tg:9100000001:invalid-category'
+      v_transaction_date, 'tg:9100000001:invalid-category'
     );
   EXCEPTION WHEN SQLSTATE '22023' THEN
     v_unlinked_rejected := true;
@@ -151,7 +205,7 @@ BEGIN
   BEGIN
     PERFORM public.bot_post_income_expense(
       v_telegram_user_id, 'expense', 0, 'Food', 'Zero amount',
-      timezone('Asia/Dhaka', now())::date, 'tg:9100000001:zero'
+      v_transaction_date, 'tg:9100000001:zero'
     );
   EXCEPTION WHEN SQLSTATE '22023' THEN
     v_unlinked_rejected := true;
@@ -164,7 +218,7 @@ BEGIN
   BEGIN
     PERFORM public.bot_post_income_expense(
       v_telegram_user_id, 'expense', -1, 'Food', 'Negative amount',
-      timezone('Asia/Dhaka', now())::date, 'tg:9100000001:negative'
+      v_transaction_date, 'tg:9100000001:negative'
     );
   EXCEPTION WHEN SQLSTATE '22023' THEN
     v_unlinked_rejected := true;
@@ -177,7 +231,7 @@ BEGIN
   BEGIN
     PERFORM public.bot_post_income_expense(
       v_telegram_user_id + 2, 'expense', 250, 'Food', 'Unlinked identity',
-      timezone('Asia/Dhaka', now())::date, 'tg:9100000003:1'
+      v_transaction_date, 'tg:9100000003:1'
     );
   EXCEPTION WHEN SQLSTATE '42501' THEN
     v_unlinked_rejected := true;
@@ -202,6 +256,60 @@ BEGIN
      OR (v_summary->'currencies'->0->>'income_minor')::numeric <> 500000
      OR (v_summary->'currencies'->0->>'income_count')::bigint <> 1 THEN
     RAISE EXCEPTION 'Today summary did not include both Telegram transactions';
+  END IF;
+END;
+$$;
+
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claim.sub',
+  '91000000-0000-0000-0000-000000000001',
+  true
+);
+
+DO $$
+DECLARE
+  v_transaction_id uuid;
+BEGIN
+  v_transaction_id := public.post_income_expense(
+    '92000000-0000-0000-0000-000000000001',
+    '93000000-0000-0000-0000-000000000001',
+    'income',
+    1234,
+    'BDT',
+    now(),
+    'Web-created integration test',
+    NULL,
+    'web:telegram-visibility-test',
+    '[]'::jsonb,
+    NULL
+  );
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.transactions
+    WHERE id = v_transaction_id
+      AND workspace_id = '92000000-0000-0000-0000-000000000001'
+      AND created_by = '91000000-0000-0000-0000-000000000001'
+      AND source = 'web'
+  ) THEN
+    RAISE EXCEPTION 'Web transaction was not recorded under its authenticated user and workspace';
+  END IF;
+END;
+$$;
+
+RESET ROLE;
+SET LOCAL ROLE service_role;
+
+DO $$
+DECLARE
+  v_summary jsonb;
+BEGIN
+  v_summary := public.bot_get_financial_summary(9100000001, 'today');
+  IF v_summary->'currencies'->0->>'currency_code' <> 'BDT'
+     OR (v_summary->'currencies'->0->>'income_minor')::numeric <> 501234
+     OR (v_summary->'currencies'->0->>'income_count')::bigint <> 2 THEN
+    RAISE EXCEPTION 'Telegram summary did not include the web-created transaction for the same user';
   END IF;
 END;
 $$;

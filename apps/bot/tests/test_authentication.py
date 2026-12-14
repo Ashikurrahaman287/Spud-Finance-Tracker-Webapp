@@ -1,6 +1,9 @@
 import asyncio
+import hashlib
+import hmac
 import json
 import time
+import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,6 +13,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 
+from finance_tracker_bot.routers import health
 from finance_tracker_bot.routers.auth import (
     AuthFlow,
     cancel_authentication,
@@ -198,6 +202,89 @@ def test_pairing_token_api_error_preserves_status_without_provider_details() -> 
     asyncio.run(run_test())
 
 
+def test_transaction_request_is_signed_and_requires_persisted_transaction_id() -> None:
+    async def run_test() -> None:
+        requests: list[httpx.Request] = []
+        transaction_id = "25000000-0000-4000-8000-000000000001"
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(
+                201,
+                json={
+                    "success": True,
+                    "data": {
+                        "transaction_id": transaction_id,
+                        "currency_code": "BDT",
+                        "amount_minor": 1250,
+                        "duplicate": False,
+                    },
+                },
+            )
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        api = BackendApiClient("https://app.example", "s" * 32, 10, client=client)
+        result = await api.record_transaction(
+            91,
+            "expense",
+            "12.50",
+            "Food",
+            "Lunch",
+            "2026-12-11",
+            "4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
+        )
+
+        request = requests[0]
+        body_hash = hashlib.sha256(request.content).hexdigest()
+        timestamp = request.headers["x-bot-timestamp"]
+        nonce = request.headers["x-bot-nonce"]
+        assert uuid.UUID(nonce)
+        canonical = (
+            f"{timestamp}\n{nonce}\nPOST\n{request.url.path}\n{body_hash}"
+        ).encode()
+        expected = hmac.new(b"s" * 32, canonical, hashlib.sha256).hexdigest()
+        assert hmac.compare_digest(request.headers["x-bot-signature"], expected)
+        assert json.loads(request.content)["draft_id"] == (
+            "4bd846bb-0d8e-4e31-b020-f68dfd89abc1"
+        )
+        assert result["transaction_id"] == transaction_id
+
+    asyncio.run(run_test())
+
+
+def test_transaction_success_envelope_without_record_id_is_rejected() -> None:
+    async def run_test() -> None:
+        client = httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _request: httpx.Response(
+                    201,
+                    json={
+                        "success": True,
+                        "data": {
+                            "currency_code": "BDT",
+                            "amount_minor": 1250,
+                            "duplicate": False,
+                        },
+                    },
+                )
+            )
+        )
+        api = BackendApiClient("https://app.example", "s" * 32, 10, client=client)
+
+        with pytest.raises(BackendApiError, match="could not confirm transaction persistence"):
+            await api.record_transaction(
+                91,
+                "expense",
+                "12.50",
+                "Food",
+                "Lunch",
+                "2026-12-11",
+                "4bd846bb-0d8e-4e31-b020-f68dfd89abc1",
+            )
+
+    asyncio.run(run_test())
+
+
 def test_start_requests_email_for_unlinked_user_and_restores_linked_user() -> None:
     async def run_test() -> None:
         state = await _state(None)
@@ -218,6 +305,22 @@ def test_start_requests_email_for_unlinked_user_and_restores_linked_user() -> No
 
         assert await linked_state.get_state() is None
         assert "already verified" in linked_message.answer.await_args.args[0]
+
+    asyncio.run(run_test())
+
+
+def test_manual_link_command_is_not_exposed_and_settings_uses_same_email_login() -> None:
+    async def run_test() -> None:
+        assert all(command.command != "link" for command in health.BOT_COMMANDS)
+        assert not hasattr(health, "link")
+        message = _message()
+
+        await health.settings(message)
+
+        response = message.answer.await_args.args[0]
+        assert "/login" in response
+        assert "same email address" in response
+        assert "pairing code" not in response.lower()
 
     asyncio.run(run_test())
 
@@ -257,6 +360,164 @@ def test_email_request_moves_to_otp_and_verification_links_same_user() -> None:
             "Spud",
             "User",
         )
+
+    asyncio.run(run_test())
+
+
+def test_invalid_pairing_token_retries_once_with_fresh_token() -> None:
+    async def run_test() -> None:
+        state = await _state(
+            AuthFlow.otp,
+            {"email": "user@example.com", "attempts": 0},
+        )
+        auth = SimpleNamespace(
+            verify_otp=AsyncMock(
+                return_value=SupabaseIdentity(
+                    user_id="user-id",
+                    access_token="access-token",
+                )
+            ),
+            ensure_profile=AsyncMock(),
+        )
+        api = SimpleNamespace(
+            issue_pairing_token=AsyncMock(
+                side_effect=[
+                    {"token": "a" * 64},
+                    {"token": "b" * 64},
+                ]
+            ),
+            pair=AsyncMock(
+                side_effect=[
+                    BackendApiError(
+                        "Pairing token is invalid, expired, or already used",
+                        status_code=409,
+                    ),
+                    {"linked": True, "user_id": "user-id"},
+                ]
+            ),
+        )
+        message = _message("12345678")
+
+        await receive_otp(message, state, auth, api)
+
+        assert await state.get_state() is None
+        assert api.issue_pairing_token.await_count == 2
+        assert api.pair.await_count == 2
+        assert api.pair.await_args_list[0].args[0] == "a" * 64
+        assert api.pair.await_args_list[1].args[0] == "b" * 64
+        assert "successfully verified and linked" in message.answer.await_args.args[0]
+
+    asyncio.run(run_test())
+
+
+def test_transient_pairing_rpc_failure_retries_without_requesting_another_otp() -> None:
+    async def run_test() -> None:
+        state = await _state(
+            AuthFlow.otp,
+            {"email": "user@example.com", "attempts": 0},
+        )
+        auth = SimpleNamespace(
+            verify_otp=AsyncMock(
+                return_value=SupabaseIdentity(
+                    user_id="user-id",
+                    access_token="access-token",
+                )
+            ),
+            ensure_profile=AsyncMock(),
+        )
+        api = SimpleNamespace(
+            issue_pairing_token=AsyncMock(
+                side_effect=[
+                    {"token": "a" * 64},
+                    {"token": "b" * 64},
+                ]
+            ),
+            pair=AsyncMock(
+                side_effect=[
+                    BackendApiError(
+                        "Telegram account linking could not be completed",
+                        status_code=500,
+                    ),
+                    {"linked": True, "user_id": "user-id"},
+                ]
+            ),
+        )
+        message = _message("12345678")
+
+        await receive_otp(message, state, auth, api)
+
+        auth.verify_otp.assert_awaited_once_with("user@example.com", "12345678")
+        assert api.issue_pairing_token.await_count == 2
+        assert api.pair.await_count == 2
+        assert await state.get_state() is None
+        assert "successfully verified and linked" in message.answer.await_args.args[0]
+
+    asyncio.run(run_test())
+
+
+def test_pairing_response_for_different_supabase_identity_fails_closed() -> None:
+    async def run_test() -> None:
+        state = await _state(
+            AuthFlow.otp,
+            {"email": "user@example.com", "attempts": 0},
+        )
+        auth = SimpleNamespace(
+            verify_otp=AsyncMock(
+                return_value=SupabaseIdentity(
+                    user_id="expected-user-id",
+                    access_token="access-token",
+                )
+            ),
+            ensure_profile=AsyncMock(),
+        )
+        api = SimpleNamespace(
+            issue_pairing_token=AsyncMock(return_value={"token": "a" * 64}),
+            pair=AsyncMock(
+                return_value={"linked": True, "user_id": "different-user-id"}
+            ),
+        )
+        message = _message("12345678")
+
+        await receive_otp(message, state, auth, api)
+
+        assert await state.get_state() is None
+        assert "could not be linked safely" in message.answer.await_args.args[0]
+        assert "successfully verified and linked" not in message.answer.await_args.args[0]
+
+    asyncio.run(run_test())
+
+
+def test_pairing_rpc_failure_does_not_report_link_success() -> None:
+    async def run_test() -> None:
+        state = await _state(
+            AuthFlow.otp,
+            {"email": "user@example.com", "attempts": 0},
+        )
+        auth = SimpleNamespace(
+            verify_otp=AsyncMock(
+                return_value=SupabaseIdentity(
+                    user_id="user-id",
+                    access_token="access-token",
+                )
+            ),
+            ensure_profile=AsyncMock(),
+        )
+        api = SimpleNamespace(
+            issue_pairing_token=AsyncMock(return_value={"token": "a" * 64}),
+            pair=AsyncMock(
+                side_effect=BackendApiError(
+                    "Telegram account linking could not be completed",
+                    status_code=500,
+                )
+            ),
+        )
+        message = _message("12345678")
+
+        await receive_otp(message, state, auth, api)
+
+        assert await state.get_state() is None
+        assert "successfully verified and linked" not in message.answer.await_args.args[0]
+        assert "request a fresh code" in message.answer.await_args.args[0]
 
     asyncio.run(run_test())
 

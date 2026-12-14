@@ -135,6 +135,7 @@ export function TransactionManager({ workspaceId, accounts, categories }: Props)
       setDescription("");
       setCategoryId("");
       setMessage(`${transactionType === "income" ? "Income" : "Expense"} saved.`);
+      window.dispatchEvent(new Event("finance:transactions-updated"));
       router.refresh();
     } catch {
       setError("Transaction could not be saved. Check your connection and try again.");

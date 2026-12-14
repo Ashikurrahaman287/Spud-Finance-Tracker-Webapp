@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { formatMinorAmount } from "@/lib/finance/format-money";
 
@@ -79,11 +79,13 @@ export function TransactionHistory({ workspaceId, timezone, accounts, categories
   const [editDescription, setEditDescription] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const initialLoadCompleted = useRef(false);
 
-  async function load(cursor?: string) {
+  const load = useCallback(async (cursor?: string) => {
     setLoading(true);
     setError("");
     const params = new URLSearchParams({ limit: "25", sort: "newest" });
+    params.set("workspace_id", workspaceId);
     if (type) params.set("type", type);
     if (status) params.set("status", status);
     if (categoryId) params.set("category_id", categoryId);
@@ -107,7 +109,23 @@ export function TransactionHistory({ workspaceId, timezone, accounts, categories
     } finally {
       setLoading(false);
     }
-  }
+  }, [categoryId, from, search, status, to, type, workspaceId]);
+
+  useEffect(() => {
+    if (initialLoadCompleted.current) return;
+    initialLoadCompleted.current = true;
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("finance:transactions-updated", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("finance:transactions-updated", refresh);
+    };
+  }, [load]);
 
   function beginEdit(transaction: Transaction) {
     const compatible = accounts.find((account) => account.currency_code === transaction.currency_code);

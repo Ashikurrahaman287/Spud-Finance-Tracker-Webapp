@@ -58,9 +58,6 @@ export function SettingsForm(props: Props) {
   const [message, setMessage] = useState('');
   const [emailPending, setEmailPending] = useState(false);
   const [emailMessage, setEmailMessage] = useState("");
-  const [pairingPending, setPairingPending] = useState(false);
-  const [pairingCode, setPairingCode] = useState('');
-  const [pairingMessage, setPairingMessage] = useState('');
   const [telegramAccount, setTelegramAccount] = useState(props.telegramAccount);
   const [telegramStatusError, setTelegramStatusError] = useState('');
 
@@ -180,38 +177,6 @@ export function SettingsForm(props: Props) {
     }
   }
 
-  async function createPairingCode() {
-    setPairingPending(true);
-    setPairingMessage('');
-    setPairingCode('');
-    try {
-      const response = await fetch('/api/v1/telegram/pairing', {
-        method: 'POST',
-      });
-      const result: unknown = await response.json();
-      if (
-        !response.ok ||
-        !result ||
-        typeof result !== 'object' ||
-        !('success' in result) ||
-        result.success !== true ||
-        !('data' in result) ||
-        !result.data ||
-        typeof result.data !== 'object' ||
-        !('token' in result.data) ||
-        typeof result.data.token !== 'string'
-      ) {
-        setPairingMessage('A Telegram pairing code could not be created.');
-        return;
-      }
-      setPairingCode(result.data.token);
-    } catch {
-      setPairingMessage('A Telegram pairing code could not be created.');
-    } finally {
-      setPairingPending(false);
-    }
-  }
-
   return (
     <section className="workspace-placeholder onboarding-page">
       <p className="auth-eyebrow">Private workspace</p>
@@ -298,7 +263,7 @@ export function SettingsForm(props: Props) {
         </button>
       </form>
       <div className="auth-form">
-        <h2>Connect Telegram</h2>
+        <h2>Telegram account</h2>
         {telegramAccount ? (
           <p className="auth-message auth-message--notice" role="status">
             Telegram is connected
@@ -312,7 +277,8 @@ export function SettingsForm(props: Props) {
           </p>
         ) : (
           <p className="auth-message" role="status">
-            No Telegram account is linked yet. This page checks for a new link automatically.
+            No Telegram account is connected yet. Sign in to the bot with the same email address used here
+            and it will recognize this account automatically.
           </p>
         )}
         {telegramStatusError && (
@@ -320,34 +286,10 @@ export function SettingsForm(props: Props) {
             {telegramStatusError}
           </p>
         )}
-        <p>
-          Generate a one-time code, then send <code>/link YOUR_CODE</code> to
-          the Finance Tracker bot in a private chat. The code expires in 10
-          minutes.
-        </p>
+        <p>To connect, send <code>/login</code> to the Finance Tracker bot in a private chat and verify your email.</p>
         <p>
           Telegram transactions use your preferred currency and require exactly one active account in that currency. Manage accounts on the <Link href="/accounts">Accounts page</Link>.
         </p>
-        {pairingMessage && (
-          <p className="auth-message" role="status">
-            {pairingMessage}
-          </p>
-        )}
-        {pairingCode && (
-          <p className="auth-message auth-message--notice" role="status">
-            Pairing code (shown once): <code>{pairingCode}</code>
-          </p>
-        )}
-        <button
-          className="auth-submit"
-          disabled={pairingPending}
-          onClick={createPairingCode}
-          type="button"
-        >
-          {pairingPending
-            ? 'Creating code...'
-            : 'Generate Telegram pairing code'}
-        </button>
       </div>
     </section>
   );

@@ -1,32 +1,27 @@
 # Telegram Onboarding and Account Integration
 
-## Status
+## Current Flow
 
-This task establishes the safe Telegram command boundary only. `/start`, `/help`, `/settings`, and `/link` are available in the bot, but no bot command can create accounts, issue credentials, link identities, or access financial data.
+The webapp and Python bot authenticate with Supabase email OTP. A user who verifies the same email in both interfaces resolves to the same Supabase Auth UUID; Telegram login then associates the Telegram numeric ID with that existing Auth identity. Financial accounts and transactions remain in Supabase and are authorized through the same user/workspace mapping.
+
+The bot exposes `/login`, not a separate user-operated linking command. After OTP verification, it uses an internal short-lived, single-use pairing token to bind the verified Auth UUID to Telegram's numeric user ID. The token is not displayed to users or entered into chat. Repeated login uses the existing association, and uniqueness constraints reject attempts to attach an already-associated Telegram ID to another Supabase user. Existing associations are not deleted or rewritten by login.
 
 ## Identity and Provisioning Model
 
-The database uses immutable positive Telegram numeric IDs. The website supports passwordless Supabase email OTP registration; Telegram linking remains optional and requires a user-authenticated, one-time pairing code. Provisioning RPCs validate a pre-provisioned Supabase Auth UUID and Telegram update; they are service-role-only and cannot be called by browser users or public routes. Existing identity lookup is service-role-only. This account-creation policy conflicts with `TASK/Task07`'s Telegram-only rule and remains an owner decision.
-
-## Pairing and Linking
-
-Website users can call the authenticated pairing-token issuance RPC. A pairing token is hashed, expires in 10 minutes, is single-use, and can only be consumed by the service-role pairing function after Telegram identity verification. Arbitrary Telegram IDs or account IDs cannot be submitted as proof of website ownership.
-
-## Credential Decision
-
-No permanent plaintext password or predictable Telegram-derived credential is created in this implementation. The required first-time credential-establishment decision remains unresolved: it needs an approved short-lived, single-use setup-link design and trusted Supabase Auth administrative issuance/recovery implementation. The bot therefore does not send credentials or setup links.
+Supabase Auth is the sole user identity authority. Email OTP through either interface returns the existing user for that email; profile initialization is keyed by the Auth UUID rather than by a Telegram-derived or synthetic identity. Telegram account associations use immutable positive numeric IDs, and the database enforces uniqueness. The bot has no Supabase service-role key or direct database connection.
 
 ## Bot Commands
 
-- `/start`: explains provisioning setup and does not create an account.
-- `/help`: lists safe foundation commands.
-- `/settings`: directs users to web settings after existing-account linking.
-- `/link`: instructs signed-in website users to initiate pairing securely.
+- `/start`: introduces the bot and directs unauthenticated users to `/login`.
+- `/login`: verifies an email OTP and automatically associates the Telegram identity.
+- `/help`: lists available commands.
+- `/settings`: directs users to web settings and explains same-email login.
+- Finance commands use the linked user's existing Supabase accounts and records.
 
 ## Security Boundaries
 
-The bot has no Supabase service-role key or direct database access. Internal backend signing and replay enforcement are implemented for the current bot operations. Production email OTP delivery and hosted account registration still require configuration and end-to-end verification.
+The bot reaches financial APIs through the HMAC-authenticated backend gateway. Supabase pairing tokens are internal, hashed at rest, short-lived, single-use, and bound by the pairing RPC to the authenticated user and Telegram numeric ID. Identity conflicts fail closed with a clear error; they do not reveal another user's financial data. Existing account associations and database uniqueness protections are retained.
 
 ## Verification
 
-Bot Python sources compile and the web production build passes. Live Supabase provisioning, Telegram pairing, language state, and hosted credential issuance remain pending approved credentials and internal API signing.
+Automated tests cover OTP identity propagation, pairing conflicts and retries, financial authorization, and transaction persistence. Production OTP delivery, deployment configuration, and live Telegram behavior remain environment-dependent and must be verified separately.

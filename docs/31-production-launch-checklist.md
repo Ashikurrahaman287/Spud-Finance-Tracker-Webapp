@@ -175,7 +175,7 @@ The bot has signed pairing, transaction, and summary routes, but they require mi
 
 - [ ] Configure `SUPABASE_SECRET_KEY` and `BOT_INTERNAL_API_SECRET` as server-only Vercel variables; the latter must match the bot's local Docker environment.
 - [ ] Apply and verify migration `20261201001000` in the same Supabase project used by Vercel.
-- [ ] Use a separate test bot token first; generate a pairing code from signed-in Settings and test `/link`, `/Debt`, `/Income`, `/Today`, `/L7`, and `/L30` in private chat.
+- [ ] Use a separate test bot token first; test same-email `/login`, `/Debt`, `/Income`, `/Today`, `/L7`, and `/L30` in private chat.
 - [ ] Do not invite public users until hosted authorization, idempotency, logging, and financial results have been verified.
 - [ ] Do not mistake Docker's restart policy for availability: a sleeping/offline laptop takes the bot offline.
 

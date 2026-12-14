@@ -6,6 +6,8 @@ import {
 } from '@/lib/api/bot-auth';
 
 export const dynamic = 'force-dynamic';
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
   const auth = await authenticateBotRequest(request);
@@ -100,6 +102,25 @@ export async function POST(request: Request) {
       'CONFLICT',
       'Transaction could not be posted. Check your workspace, preferred currency, and active account setup in the web app.',
       409,
+    );
+  }
+  const persistedTransaction =
+    isRecord(data) &&
+    typeof data.transaction_id === 'string' &&
+    UUID_PATTERN.test(data.transaction_id) &&
+    typeof data.currency_code === 'string' &&
+    /^[A-Z]{3}$/.test(data.currency_code) &&
+    typeof data.amount_minor === 'number' &&
+    Number.isSafeInteger(data.amount_minor) &&
+    data.amount_minor > 0 &&
+    typeof data.duplicate === 'boolean';
+  if (!persistedTransaction) {
+    console.error('[bot-transactions] write RPC returned no persistence confirmation');
+    return apiError(
+      request,
+      'INTERNAL_ERROR',
+      'The backend could not confirm that the transaction was recorded',
+      500,
     );
   }
   return success(request, data, 201);

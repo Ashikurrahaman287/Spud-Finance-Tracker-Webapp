@@ -37,6 +37,7 @@ DECLARE
   v_telegram_conflict boolean := false;
   v_reuse_rejected boolean := false;
   v_expiry_rejected boolean := false;
+  v_missing_rejected boolean := false;
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -82,6 +83,18 @@ BEGIN
   IF NOT v_user_conflict THEN
     RAISE EXCEPTION 'A second active Telegram link for one Supabase user was accepted';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.telegram_pairing_tokens
+    WHERE token_hash = repeat('b', 64) AND consumed_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'A failed pairing attempt consumed its still-valid token';
+  END IF;
+  v_result := public.consume_telegram_pairing(
+    repeat('b', 64), v_telegram_user_id, 'link_retry', 'Link', 'Retry'
+  );
+  IF v_result <> v_user_id THEN
+    RAISE EXCEPTION 'A valid token could not be retried after a failed pairing attempt';
+  END IF;
 
   BEGIN
     PERFORM public.consume_telegram_pairing(
@@ -93,6 +106,12 @@ BEGIN
   END;
   IF NOT v_telegram_conflict THEN
     RAISE EXCEPTION 'A Telegram ID linked to another Supabase user was accepted';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.telegram_pairing_tokens
+    WHERE token_hash = repeat('c', 64) AND consumed_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'A conflicting Telegram identity consumed its pairing token';
   END IF;
 
   BEGIN
@@ -117,6 +136,18 @@ BEGIN
   END;
   IF NOT v_expiry_rejected THEN
     RAISE EXCEPTION 'An expired pairing token was accepted';
+  END IF;
+
+  BEGIN
+    PERFORM public.consume_telegram_pairing(
+      repeat('f', 64), v_telegram_user_id + 3, 'missing_link', 'Missing', 'Token'
+    );
+    RAISE EXCEPTION 'A nonexistent pairing token was accepted';
+  EXCEPTION WHEN SQLSTATE 'P0002' THEN
+    v_missing_rejected := true;
+  END;
+  IF NOT v_missing_rejected THEN
+    RAISE EXCEPTION 'A nonexistent pairing token was accepted';
   END IF;
 
   SELECT count(*) INTO v_link_count

@@ -2,7 +2,7 @@
 
 ## Existing Python Runtime
 
-The bot uses Python 3.14 in its container, aiogram 3.x, Pydantic Settings, httpx, and uv dependency management. Source uses the `finance_tracker_bot` package with `/start`, `/help`, `/settings`, and `/link` handlers. The command menu is registered with Telegram at startup, and `/help` describes the commands and their current limitations.
+The bot uses Python 3.14 in its container, aiogram 3.x, Pydantic Settings, httpx, and uv dependency management. Source uses the `finance_tracker_bot` package with `/start`, `/help`, `/settings`, `/login`, and finance handlers. The command menu is registered with Telegram at startup, and `/help` describes the commands and their current limitations.
 
 ## Configuration
 
@@ -31,7 +31,7 @@ The Dockerfile is based on Python 3.14 slim, installs frozen dependencies throug
 
 ## Safety
 
-`/start` does not create accounts. `/link <code>` consumes a short-lived, one-use code generated from the signed-in website Settings page. `/debt` and `/credit` manage principal balances through separate debt/credit records and balanced transfer entries; repayments/collections keep principal out of income and expenses, while interest and fees post as separate income/expense transactions. `/income`, `/expense`, `/Today`, `/L7`, and `/L30` remain available. Debt/credit commands require migration `20261211000300_debt_credit_management.sql` as well as the existing bot operations and transaction category/date migrations. Bot transfers and account creation remain unsupported. Bot commands are restricted to private chats for linking and finance operations.
+`/login` verifies an email OTP through Supabase Auth and automatically associates the Telegram numeric ID with that same Supabase Auth user. The bot uses a short-lived, single-use backend token internally; users do not generate or share pairing codes. Repeated login resolves the same email to the same Auth UUID, and existing Telegram associations are protected by database uniqueness constraints. `/debt` and `/credit` manage principal balances through separate debt/credit records and balanced transfer entries; repayments/collections keep principal out of income and expenses, while interest and fees post as separate income/expense transactions. `/income`, `/expense`, `/Today`, `/L7`, and `/L30` remain available. Debt/credit commands require migration `20261211000300_debt_credit_management.sql` as well as the existing bot operations and transaction category/date migrations. Bot transfers and account creation remain unsupported. Bot commands are restricted to private chats for login and finance operations.
 
 ## Verification
 

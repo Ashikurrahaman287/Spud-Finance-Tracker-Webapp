@@ -140,13 +140,13 @@ test("bot pairing route preserves unique Telegram-to-Supabase linking", async ()
     "utf8",
   );
 
-  assert.match(pairRoute, /from\('telegram_pairing_tokens'\)/);
-  assert.match(pairRoute, /from\('telegram_accounts'\)/);
-  assert.match(pairRoute, /existingLinks\?\.some/);
+  assert.match(pairRoute, /consume_telegram_pairing/);
+  assert.match(pairRoute, /error\?\.code === ['"]P0002['"]/);
   assert.match(pairRoute, /error\?\.code === ['"]23505['"]/);
   assert.match(
     pairRoute,
     /This Telegram account or Supabase account is already linked to another account/,
   );
+  assert.match(pairRoute, /'INTERNAL_ERROR'.*'Telegram account linking could not be completed'/s);
   assert.match(statusRoute, /lookup_telegram_auth_user/);
 });

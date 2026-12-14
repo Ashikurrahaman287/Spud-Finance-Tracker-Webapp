@@ -274,7 +274,7 @@ REQUEST_TIMEOUT_SECONDS=10
 
 `BACKEND_API_BASE_URL` is the origin only, without a path. Keep the token and secret private. The HMAC secret must exactly match Vercel's `BOT_INTERNAL_API_SECRET`. Set Vercel's `SUPABASE_SECRET_KEY` to the secret key for the project selected by `NEXT_PUBLIC_SUPABASE_URL`; it is used only server-side.
 
-Before enabling bot writes, apply migration `20261201001000_telegram_bot_operations.sql` to the same Supabase project, set the two server-only Vercel variables above, and redeploy. In the signed-in website Settings page, generate a one-time Telegram pairing code, then send `/link <code>` to the bot in a private chat. A linked account needs one active writable workspace and exactly one active account in its preferred currency for writes.
+Before enabling bot writes, apply migration `20261201001000_telegram_bot_operations.sql` to the same Supabase project, set the two server-only Vercel variables above, and redeploy. Users sign in to Telegram with `/login` and the same email OTP used on the website; the bot associates the verified Telegram identity automatically. A linked account needs one active writable workspace and exactly one active account in its preferred currency for writes.
 
 Commands: `/income` and `/expense` open confirmed transaction flows; `/debt` and `/credit` open principal balance management; `/Today`, `/L7`, and `/L30` show summaries. Debt/credit principal does not inflate income or expenses. The bot doesn't implement user-account transfers or account creation. Run `uv run --project apps/bot --group dev pytest apps/bot/tests` for bot tests.
 
