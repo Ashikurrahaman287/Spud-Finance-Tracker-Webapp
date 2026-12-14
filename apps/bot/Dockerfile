@@ -29,7 +29,7 @@ COPY --chown=10001:10001 src ./src
 
 USER 10001:10001
 
-HEALTHCHECK --interval=60s --timeout=5s --start-period=30s --retries=3 \
+HEALTHCHECK --interval=60s --timeout=30s --start-period=30s --retries=3 \
     CMD ["python", "-m", "finance_tracker_bot.healthcheck"]
 
 CMD ["python", "-m", "finance_tracker_bot"]

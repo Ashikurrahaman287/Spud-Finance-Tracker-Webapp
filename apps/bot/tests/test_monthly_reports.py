@@ -5,10 +5,12 @@ from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from aiogram import Bot
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import Chat, Message
+from aiogram.types import Chat, Message, MessageEntity
 from openpyxl import load_workbook
 
 from finance_tracker_bot.routers.monthly_reports import (
@@ -16,6 +18,7 @@ from finance_tracker_bot.routers.monthly_reports import (
     export_monthly_report,
     parse_report_month,
     receive_report_month,
+    require_report_format_button,
     start_monthly_report,
 )
 from finance_tracker_bot.services.api_client import BackendApiError
@@ -95,9 +98,66 @@ def test_month_parser_accepts_supported_formats_and_rejects_invalid_months() -> 
     assert parse_report_month("September 2026") == date(2026, 9, 1)
     assert parse_report_month("2026-09") == date(2026, 9, 1)
     assert parse_report_month("Sep 2026") == date(2026, 9, 1)
+    assert parse_report_month("December", default_year=2026) == date(2026, 12, 1)
+    assert parse_report_month("Dec", default_year=2026) == date(2026, 12, 1)
     assert parse_report_month("2026-13") is None
     assert parse_report_month("2026-09-01") is None
     assert parse_report_month("September") is None
+
+
+def test_month_command_filter_accepts_all_case_variants_and_arguments() -> None:
+    async def run_test() -> None:
+        bot = Bot(token="123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk")
+        try:
+            for text in (
+                "/month",
+                "/Month",
+                "/MONTH",
+                "/month December",
+                "/Month December",
+                "/month 2026-12",
+            ):
+                command_end = text.find(" ")
+                if command_end < 0:
+                    command_end = len(text)
+                message = Message.model_construct(
+                    text=text,
+                    entities=[
+                        MessageEntity(
+                            type="bot_command",
+                            offset=0,
+                            length=command_end,
+                        )
+                    ],
+                )
+                match = await Command("month", ignore_case=True)(message, bot)
+
+                assert match is not None
+                assert match["command"].command.casefold() == "month"
+                expected_args = text.split(" ", maxsplit=1)[1] if " " in text else None
+                assert match["command"].args == expected_args
+                state = _state()
+                response = AsyncMock()
+                start_message = SimpleNamespace(
+                    chat=SimpleNamespace(type="private"),
+                    from_user=SimpleNamespace(id=73),
+                    answer=response,
+                )
+                with patch(
+                    "finance_tracker_bot.routers.monthly_reports._reporting_year",
+                    return_value=2026,
+                ):
+                    await start_monthly_report(start_message, state, match["command"])
+                if expected_args is None:
+                    assert await state.get_state() == MonthlyReportFlow.month
+                    assert "Which month's financial history" in response.await_args.args[0]
+                else:
+                    assert await state.get_state() == MonthlyReportFlow.format
+                    assert (await state.get_data())["month_start"] == "2026-12-01"
+        finally:
+            await bot.session.close()
+
+    asyncio.run(run_test())
 
 
 def test_month_flow_asks_for_month_then_inline_export_format() -> None:
@@ -108,7 +168,7 @@ def test_month_flow_asks_for_month_then_inline_export_format() -> None:
             from_user=SimpleNamespace(id=73),
             answer=AsyncMock(),
         )
-        await start_monthly_report(start_message, state)
+        await start_monthly_report(start_message, state, CommandObject())
         assert await state.get_state() == MonthlyReportFlow.month
         assert "Which month's financial history" in start_message.answer.await_args.args[0]
 
@@ -121,11 +181,51 @@ def test_month_flow_asks_for_month_then_inline_export_format() -> None:
         await receive_report_month(month_message, state)
 
         assert await state.get_state() == MonthlyReportFlow.format
-        assert "Choose your preferred report format" in month_message.answer.await_args.args[0]
+        assert "Selected month: September 2026" in month_message.answer.await_args.args[0]
         keyboard = month_message.answer.await_args.kwargs["reply_markup"]
         callbacks = [button.callback_data for row in keyboard.inline_keyboard for button in row]
         assert callbacks == ["monthly:pdf", "monthly:xlsx"]
         assert (await state.get_data())["month_start"] == "2026-09-01"
+
+    asyncio.run(run_test())
+
+
+def test_month_command_argument_selects_month_and_allows_correction() -> None:
+    async def run_test() -> None:
+        state = _state()
+        answer = AsyncMock()
+        message = SimpleNamespace(
+            chat=SimpleNamespace(type="private"),
+            from_user=SimpleNamespace(id=73),
+            answer=answer,
+        )
+        command = CommandObject(args="December")
+
+        with patch(
+            "finance_tracker_bot.routers.monthly_reports._reporting_year",
+            return_value=2026,
+        ):
+            await start_monthly_report(message, state, command)
+
+        assert await state.get_state() == MonthlyReportFlow.format
+        assert (await state.get_data())["month_start"] == "2026-12-01"
+        assert "Selected month: December 2026" in answer.await_args.args[0]
+        assert answer.await_args.kwargs["reply_markup"] is not None
+
+        correction = SimpleNamespace(
+            chat=SimpleNamespace(type="private"),
+            from_user=SimpleNamespace(id=73),
+            text="2026-11",
+            answer=AsyncMock(),
+        )
+        with patch(
+            "finance_tracker_bot.routers.monthly_reports._reporting_year",
+            return_value=2026,
+        ):
+            await require_report_format_button(correction, state)
+
+        assert (await state.get_data())["month_start"] == "2026-11-01"
+        assert "Selected month: November 2026" in correction.answer.await_args.args[0]
 
     asyncio.run(run_test())
 
@@ -252,7 +352,75 @@ def test_export_callback_sends_requested_file_and_clears_state() -> None:
         answer_document.assert_awaited_once()
         document = answer_document.await_args.args[0]
         assert document.filename == "Spud_Finance_Report_September_2026.xlsx"
+        assert "Successfully delivered" in answer_document.await_args.kwargs["caption"]
         assert await state.get_state() is None
+
+    asyncio.run(run_test())
+
+
+def test_empty_month_reports_no_activity_without_sending_a_file() -> None:
+    async def run_test() -> None:
+        state = _state()
+        await state.update_data(month_start="2026-09-01", month_label="September 2026")
+        await state.set_state(MonthlyReportFlow.format)
+        message = Message.model_construct(
+            chat=Chat.model_construct(type="private", id=100),
+            message_id=1,
+        )
+        answer = AsyncMock()
+        answer_document = AsyncMock()
+        callback = SimpleNamespace(
+            data="monthly:pdf",
+            message=message,
+            from_user=SimpleNamespace(id=73),
+            answer=AsyncMock(),
+        )
+        activity = _activity()
+        activity["records"] = []
+        api = SimpleNamespace(financial_activity=AsyncMock(return_value=activity))
+
+        with (
+            patch.object(Message, "answer", new=answer),
+            patch.object(Message, "answer_document", new=answer_document),
+        ):
+            await export_monthly_report(callback, state, api)
+
+        assert "No financial activity was found" in answer.await_args.args[0]
+        answer_document.assert_not_awaited()
+
+    asyncio.run(run_test())
+
+
+def test_pdf_export_callback_delivers_pdf_document() -> None:
+    async def run_test() -> None:
+        state = _state()
+        await state.update_data(month_start="2026-09-01", month_label="September 2026")
+        await state.set_state(MonthlyReportFlow.format)
+        message = Message.model_construct(
+            chat=Chat.model_construct(type="private", id=100),
+            message_id=1,
+        )
+        answer_document = AsyncMock()
+        callback = SimpleNamespace(
+            data="monthly:pdf",
+            message=message,
+            from_user=SimpleNamespace(id=73),
+            answer=AsyncMock(),
+        )
+        api = SimpleNamespace(financial_activity=AsyncMock(return_value=_activity()))
+
+        with (
+            patch.object(Message, "answer_document", new=answer_document),
+            patch(
+                "finance_tracker_bot.routers.monthly_reports.generate_pdf_report",
+                return_value=b"%PDF-test",
+            ),
+        ):
+            await export_monthly_report(callback, state, api)
+
+        document = answer_document.await_args.args[0]
+        assert document.filename == "Spud_Finance_Report_September_2026.pdf"
+        assert "Successfully delivered" in answer_document.await_args.kwargs["caption"]
 
     asyncio.run(run_test())
 

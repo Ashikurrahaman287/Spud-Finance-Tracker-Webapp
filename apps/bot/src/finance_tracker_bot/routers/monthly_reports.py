@@ -1,12 +1,13 @@
 import asyncio
 import logging
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Callable
+from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.filters import Command
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
@@ -23,7 +24,7 @@ from ..services.financial_reports import generate_excel_report, generate_pdf_rep
 router = Router(name="monthly_reports")
 logger = logging.getLogger(__name__)
 _MAX_TELEGRAM_DOCUMENT_BYTES = 45 * 1024 * 1024
-_MONTH_PATTERN = re.compile(r"^(?:(\d{4})-(\d{2})|([A-Za-z]+)\s+(\d{4}))$")
+_MONTH_PATTERN = re.compile(r"^(?:(\d{4})-(\d{2})|([A-Za-z]+)(?:\s+(\d{4}))?)$")
 _MONTHS = {
     name.casefold(): index
     for index, name in enumerate(
@@ -43,7 +44,7 @@ class MonthlyReportFlow(StatesGroup):
     generating = State()
 
 
-def parse_report_month(value: str) -> date | None:
+def parse_report_month(value: str, *, default_year: int | None = None) -> date | None:
     match = _MONTH_PATTERN.fullmatch(value.strip())
     if match is None:
         return None
@@ -51,13 +52,22 @@ def parse_report_month(value: str) -> date | None:
         year, month = int(match.group(1)), int(match.group(2))
     else:
         month_name, year_text = match.group(3), match.group(4)
-        if month_name is None or year_text is None:
+        if month_name is None:
             return None
         month = _MONTHS.get(month_name.casefold(), 0)
-        year = int(year_text)
+        if year_text is None:
+            if default_year is None:
+                return None
+            year = default_year
+        else:
+            year = int(year_text)
     if year < 1900 or year > 9998 or month < 1 or month > 12:
         return None
     return date(year, month, 1)
+
+
+def _reporting_year() -> int:
+    return datetime.now(ZoneInfo("Asia/Dhaka")).year
 
 
 def _format_keyboard() -> InlineKeyboardMarkup:
@@ -78,15 +88,52 @@ async def _private_message(message: Message) -> bool:
     return message.from_user is not None
 
 
+async def _offer_export_formats(
+    message: Message,
+    state: FSMContext,
+    month_start: date,
+) -> None:
+    month_label = month_start.strftime("%B %Y")
+    await state.update_data(
+        month_start=month_start.isoformat(),
+        month_label=month_label,
+    )
+    await state.set_state(MonthlyReportFlow.format)
+    await message.answer(
+        f"Selected month: {month_label}.\n\n"
+        "Choose your preferred report format, or send a different month and year to change it.",
+        reply_markup=_format_keyboard(),
+    )
+
+
 @router.message(Command("month", ignore_case=True))
-async def start_monthly_report(message: Message, state: FSMContext) -> None:
+async def start_monthly_report(
+    message: Message,
+    state: FSMContext,
+    command: CommandObject,
+) -> None:
     if not await _private_message(message):
         return
     await state.clear()
+    month_argument = (command.args or "").strip()
+    if month_argument:
+        month_start = parse_report_month(
+            month_argument,
+            default_year=_reporting_year(),
+        )
+        if month_start is None:
+            await state.set_state(MonthlyReportFlow.month)
+            await message.answer(
+                "I couldn't recognize that month. Enter a month and year, such as "
+                "December 2026 or 2026-12."
+            )
+            return
+        await _offer_export_formats(message, state, month_start)
+        return
     await state.set_state(MonthlyReportFlow.month)
     await message.answer(
         "📅 Which month's financial history would you like to export?\n\n"
-        "Send a month and year, such as September 2026 or 2026-09."
+        "Send a month and year, such as December 2026 or 2026-12."
     )
 
 
@@ -103,27 +150,33 @@ async def receive_report_month(message: Message, state: FSMContext) -> None:
         return
     if message.text is None:
         return
-    month_start = parse_report_month(message.text)
+    month_start = parse_report_month(
+        message.text,
+        default_year=_reporting_year(),
+    )
     if month_start is None:
         await message.answer(
-            "Enter a valid month and year, such as September 2026 or 2026-09."
+            "Enter a valid month and year, such as December 2026 or 2026-12."
         )
         return
-    month_label = month_start.strftime("%B %Y")
-    await state.update_data(
-        month_start=month_start.isoformat(),
-        month_label=month_label,
-    )
-    await state.set_state(MonthlyReportFlow.format)
-    await message.answer(
-        "📄 Choose your preferred report format:",
-        reply_markup=_format_keyboard(),
-    )
+    await _offer_export_formats(message, state, month_start)
 
 
 @router.message(MonthlyReportFlow.format, F.text)
-async def require_report_format_button(message: Message) -> None:
-    await message.answer("Choose PDF or Excel using the buttons above.")
+async def require_report_format_button(message: Message, state: FSMContext) -> None:
+    if not await _private_message(message) or message.text is None:
+        return
+    month_start = parse_report_month(
+        message.text,
+        default_year=_reporting_year(),
+    )
+    if month_start is None:
+        await message.answer(
+            "Choose PDF or Excel using the buttons above, or send a month and year "
+            "such as December 2026 to change the selected month."
+        )
+        return
+    await _offer_export_formats(message, state, month_start)
 
 
 @router.callback_query(F.data.startswith("monthly:"))
@@ -165,6 +218,11 @@ async def export_monthly_report(
             "month",
             month_start,
         )
+        if not activity.get("records"):
+            await callback.message.answer(
+                f"No financial activity was found for {month_label}."
+            )
+            return
         generator: Callable[[dict[str, object], str], bytes]
         if format_name == "pdf":
             generator = generate_pdf_report
@@ -181,7 +239,7 @@ async def export_monthly_report(
         filename = f"Spud_Finance_Report_{month_label.replace(' ', '_')}.{extension}"
         await callback.message.answer_document(
             BufferedInputFile(report_bytes, filename=filename),
-            caption=f"Spud Finance Report — {month_label}",
+            caption=f"Spud Finance Report — {month_label}\nSuccessfully delivered.",
         )
     except BackendApiError as error:
         await callback.message.answer(str(error))
@@ -194,6 +252,11 @@ async def export_monthly_report(
         logger.warning("Monthly report delivery failed (%s)", type(error).__name__)
         await callback.message.answer(
             "Telegram could not deliver the report. Please try again later."
+        )
+    except Exception as error:
+        logger.error("Monthly report request failed (%s)", type(error).__name__)
+        await callback.message.answer(
+            "The monthly report could not be completed. Please try again later."
         )
     finally:
         await state.clear()
