@@ -138,6 +138,17 @@ type BotApiDatabase = {
         Args: { p_telegram_user_id: number; p_period: string };
         Returns: Json;
       };
+      bot_get_financial_activity: {
+        Args: {
+          p_telegram_user_id: number;
+          p_period: string;
+          p_month_start: string | null;
+          p_offset: number;
+          p_limit: number;
+          p_snapshot_at: string | null;
+        };
+        Returns: Json;
+      };
     };
     Enums: { _empty: never };
     CompositeTypes: { _empty: never };

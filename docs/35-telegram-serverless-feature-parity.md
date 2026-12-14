@@ -10,7 +10,8 @@
 | `/income`, `/expense` | Multi-step amount, dynamic categories, optional description, local-date input, confirmation/cancel, 20-minute FSM draft expiry. |
 | `/cancel` | Clears active transaction and debt/credit FSM operation. |
 | `/debt`, `/credit` | Create/list/details/history; debt repayment and credit collection; principal, interest, fees, dates, confirmation, idempotency IDs. |
-| `/today`, `/l7`, `/l30` | Uses server report RPCs and workspace timezone; displays income/expense, categories, net flow, principal and outstanding balances. |
+| `/today`, `/l7`, `/l30` | Uses the HMAC-protected, paginated activity RPC and workspace timezone; displays all activity oldest-first, with summaries after the rows. |
+| `/month` | Interactive month/format flow; sends an in-memory PDF or genuine `.xlsx` with a complete transaction worksheet and per-currency summary. |
 | Backend authorization | HMAC-SHA256 with timestamp, UUID nonce, method/path/query/body hash; nonce consumed in Supabase; server-only secret and service client. |
 | State and update mode | aiogram long polling; FSM currently uses in-memory storage, so drafts do not survive process restarts. |
 | User identity | Telegram numeric ID is sent to Vercel; database RPCs resolve active Telegram account and workspace. |

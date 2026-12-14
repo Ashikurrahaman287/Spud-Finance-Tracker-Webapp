@@ -12,6 +12,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from ..services.api_client import BackendApiClient, BackendApiError
+from ..services.financial_reports import format_activity_report, split_report_message
 
 router = Router(name="finance")
 
@@ -37,6 +38,7 @@ BOT_COMMANDS = [
     BotCommand(command="today", description="Today's financial report"),
     BotCommand(command="l7", description="Financial report for 7 days"),
     BotCommand(command="l30", description="Financial report for 30 days"),
+    BotCommand(command="month", description="Export a monthly financial report"),
     BotCommand(command="settings", description="Account setup information"),
 ]
 
@@ -531,31 +533,13 @@ def _format_financial_report(result: dict[str, object], title: str) -> str:
 
 
 def _split_report_text(report_text: str, max_characters: int = 3600) -> list[str]:
-    chunks: list[str] = []
-    current = ""
-    for line in report_text.splitlines():
-        if len(line) > max_characters:
-            if current:
-                chunks.append(current)
-                current = ""
-            for offset in range(0, len(line), max_characters):
-                chunks.append(line[offset : offset + max_characters])
-            continue
-        candidate = f"{current}\n{line}" if current else line
-        if len(candidate) > max_characters:
-            chunks.append(current)
-            current = line
-        else:
-            current = candidate
-    if current:
-        chunks.append(current)
-    return chunks or [""]
+    return split_report_message(report_text, max_characters)
 
 
 _REPORT_TITLES = {
-    "today": "Today's financial report",
-    "last7": "Last 7 days' financial report",
-    "last30": "Last 30 days' financial report",
+    "today": "Today",
+    "last7": "Last 7 Days",
+    "last30": "Last 30 Days",
 }
 
 
@@ -563,11 +547,15 @@ async def _show_summary(message: Message, api: BackendApiClient, period: str) ->
     if not await _require_private(message):
         return
     try:
-        result = await api.summary(message.from_user.id, period)
+        result = await api.financial_activity(message.from_user.id, period)
     except BackendApiError as error:
         await message.answer(str(error))
         return
-    chunks = _split_report_text(_format_financial_report(result, _REPORT_TITLES[period]))
+    try:
+        chunks = _split_report_text(format_activity_report(result, _REPORT_TITLES[period]))
+    except ValueError:
+        await message.answer("Financial activity could not be displayed. Please try again.")
+        return
     for index, chunk in enumerate(chunks):
         await message.answer(
             chunk,
@@ -600,15 +588,19 @@ async def navigate_financial_report(callback: CallbackQuery, api: BackendApiClie
         await callback.answer("Open reports in a private chat with the bot.", show_alert=True)
         return
     try:
-        result = await api.summary(callback.from_user.id, period)
+        result = await api.financial_activity(callback.from_user.id, period)
     except BackendApiError as error:
         await callback.answer("Report could not be loaded", show_alert=True)
         if isinstance(callback.message, Message):
             await callback.message.answer(str(error))
         return
+    try:
+        chunks = _split_report_text(format_activity_report(result, _REPORT_TITLES[period]))
+    except ValueError:
+        await callback.answer("Financial activity could not be displayed", show_alert=True)
+        return
     await callback.answer()
     if isinstance(callback.message, Message):
-        chunks = _split_report_text(_format_financial_report(result, _REPORT_TITLES[period]))
         await callback.message.edit_text(
             chunks[0],
             reply_markup=_report_keyboard(period),

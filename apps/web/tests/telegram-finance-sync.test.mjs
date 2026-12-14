@@ -100,3 +100,86 @@ test('Telegram financial context and web history use the same authenticated work
   assert.match(historyRoute, /getAuthenticatedUserId/);
   assert.match(historyRoute, /\.eq\("workspace_id", membership\.workspace_id\)/);
 });
+
+test('Telegram activity reports are HMAC-authenticated, paginated, and identity-scoped', async () => {
+  const route = await source('app/api/internal/bot/v1/activity/route.ts');
+  const migration = await readFile(
+    path.join(webRoot, '..', '..', 'supabase', 'migrations', '20261214000100_telegram_financial_activity_reports.sql'),
+    'utf8',
+  );
+  const botApi = await readFile(
+    path.join(
+      webRoot,
+      '..',
+      'bot',
+      'src',
+      'finance_tracker_bot',
+      'services',
+      'api_client.py',
+    ),
+    'utf8',
+  );
+
+  assert.match(route, /authenticateBotRequest\(request\)/);
+  assert.match(route, /bot_get_financial_activity/);
+  assert.match(route, /MAX_OFFSET = 50_000/);
+  assert.match(route, /MAX_PAGE_SIZE = 250/);
+  assert.match(route, /isValidMonthStart/);
+  assert.match(migration, /private\.resolve_telegram_workspace\(p_telegram_user_id, false\)/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.bot_get_financial_activity[\s\S]*TO service_role/);
+  assert.match(migration, /'closing_balance_minor'/);
+  assert.match(migration, /'net_cash_flow_minor'/);
+  assert.match(botApi, /snapshot_at/);
+  assert.match(botApi, /Financial activity changed while the report was loading/);
+  assert.doesNotMatch(route, /workspace_id|supabase_user_id/);
+});
+
+test('monthly report command offers PDF/XLSX and uses private in-memory exports', async () => {
+  const router = await readFile(
+    path.join(
+      webRoot,
+      '..',
+      'bot',
+      'src',
+      'finance_tracker_bot',
+      'routers',
+      'monthly_reports.py',
+    ),
+    'utf8',
+  );
+  const reportService = await readFile(
+    path.join(
+      webRoot,
+      '..',
+      'bot',
+      'src',
+      'finance_tracker_bot',
+      'services',
+      'financial_reports.py',
+    ),
+    'utf8',
+  );
+  const health = await readFile(
+    path.join(
+      webRoot,
+      '..',
+      'bot',
+      'src',
+      'finance_tracker_bot',
+      'routers',
+      'health.py',
+    ),
+    'utf8',
+  );
+
+  assert.match(router, /Command\("month"/);
+  assert.match(router, /monthly:pdf/);
+  assert.match(router, /monthly:xlsx/);
+  assert.match(router, /BufferedInputFile/);
+  assert.match(router, /chat\.type != "private"/);
+  assert.match(reportService, /workbook\.create_sheet\("Transactions"\)/);
+  assert.match(reportService, /SimpleDocTemplate/);
+  assert.match(health, /BotCommand\(command="month"/);
+  assert.match(health, /Command\("l7"/);
+  assert.doesNotMatch(health, /Command\("l7\."/);
+});

@@ -9,6 +9,7 @@ from .config import Settings
 from .routers.auth import router as auth_router
 from .routers.debt_credit import router as debt_credit_router
 from .routers.health import BOT_COMMANDS, router
+from .routers.monthly_reports import router as monthly_reports_router
 from .services.api_client import BackendApiClient
 from .services.supabase_auth import SupabaseAuthClient
 
@@ -21,6 +22,7 @@ def create_dispatcher(
     dispatcher["api"] = api
     if auth is not None:
         dispatcher["auth"] = auth
+    dispatcher.include_router(monthly_reports_router)
     dispatcher.include_router(auth_router)
     dispatcher.include_router(router)
     dispatcher.include_router(debt_credit_router)

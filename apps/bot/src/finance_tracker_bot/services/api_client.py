@@ -14,6 +14,8 @@ _UUID_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
+_MAX_FINANCIAL_REPORT_RECORDS = 50_000
+_FINANCIAL_ACTIVITY_PAGE_SIZE = 250
 
 
 def _is_uuid(value: str) -> bool:
@@ -173,6 +175,114 @@ class BackendApiClient:
             "/api/internal/bot/v1/summary",
             {"telegram_user_id": telegram_user_id, "period": period},
         )
+
+    async def financial_activity(
+        self,
+        telegram_user_id: int,
+        period: str,
+        month_start: str | None = None,
+    ) -> dict[str, Any]:
+        if period not in {"today", "last7", "last30", "month"}:
+            raise BackendApiError("The requested financial report period is invalid.")
+        if (period == "month") != (month_start is not None):
+            raise BackendApiError("The requested financial report month is invalid.")
+
+        result: dict[str, Any] | None = None
+        records: list[dict[str, Any]] = []
+        snapshot_at: str | None = None
+        total_records: int | None = None
+        offset = 0
+        seen_records: set[tuple[str, str]] = set()
+
+        while True:
+            page = await self._post(
+                "/api/internal/bot/v1/activity",
+                {
+                    "telegram_user_id": telegram_user_id,
+                    "period": period,
+                    "month_start": month_start,
+                    "offset": offset,
+                    "limit": _FINANCIAL_ACTIVITY_PAGE_SIZE,
+                    "snapshot_at": snapshot_at,
+                },
+            )
+            page_records = page.get("records")
+            page_total = page.get("total_records")
+            page_snapshot = page.get("snapshot_at")
+            has_more = page.get("has_more")
+            currencies = page.get("currencies")
+            accounts = page.get("accounts")
+            if (
+                not isinstance(page_records, list)
+                or not all(isinstance(item, dict) for item in page_records)
+                or len(page_records) > _FINANCIAL_ACTIVITY_PAGE_SIZE
+                or not all(
+                    isinstance(item.get("record_id"), str)
+                    and isinstance(item.get("kind"), str)
+                    for item in page_records
+                )
+                or not isinstance(page_total, int)
+                or isinstance(page_total, bool)
+                or page_total < 0
+                or page_total > _MAX_FINANCIAL_REPORT_RECORDS
+                or not isinstance(page_snapshot, str)
+                or not isinstance(has_more, bool)
+                or not isinstance(currencies, list)
+                or not all(isinstance(item, dict) for item in currencies)
+                or not isinstance(accounts, list)
+                or not all(isinstance(item, dict) for item in accounts)
+            ):
+                if isinstance(page_total, int) and page_total > _MAX_FINANCIAL_REPORT_RECORDS:
+                    raise BackendApiError(
+                        "This report contains too many records to deliver safely in one file."
+                    )
+                raise BackendApiError(
+                    "Finance Tracker returned an invalid financial activity response."
+                )
+
+            if result is None:
+                result = page
+                snapshot_at = page_snapshot
+                total_records = page_total
+            elif page_snapshot != snapshot_at or page_total != total_records:
+                raise BackendApiError(
+                    "Financial activity changed while the report was loading. Please retry."
+                )
+
+            if not page_records and has_more:
+                raise BackendApiError(
+                    "Finance Tracker returned an incomplete financial activity page."
+                )
+            for record in page_records:
+                record_key = (record["kind"], record["record_id"])
+                if record_key in seen_records:
+                    raise BackendApiError(
+                        "Finance Tracker returned duplicate financial activity rows."
+                    )
+                seen_records.add(record_key)
+            records.extend(page_records)
+            if len(records) > _MAX_FINANCIAL_REPORT_RECORDS:
+                raise BackendApiError(
+                    "This report contains too many records to deliver safely in one file."
+                )
+
+            if not has_more:
+                if len(records) != total_records:
+                    raise BackendApiError(
+                        "Finance Tracker returned an incomplete financial activity report."
+                    )
+                break
+
+            offset += len(page_records)
+            if offset >= _MAX_FINANCIAL_REPORT_RECORDS:
+                raise BackendApiError(
+                    "This report contains too many records to deliver safely in one file."
+                )
+
+        if result is None:
+            raise BackendApiError("Finance Tracker returned an empty financial activity response.")
+        result["records"] = records
+        return result
 
     async def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

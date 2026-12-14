@@ -21,8 +21,13 @@ VALUES ('91000000-0000-0000-0000-000000000001', 'BDT', 'Asia/Dhaka'),
        ('91000000-0000-0000-0000-000000000002', 'BDT', 'Asia/Dhaka');
 
 INSERT INTO public.financial_accounts
-  (id, workspace_id, name, account_type, account_class, currency_code)
-VALUES ('93000000-0000-0000-0000-000000000001', '92000000-0000-0000-0000-000000000001', 'Bot test cash', 'cash', 'asset', 'BDT');
+  (id, workspace_id, name, account_type, account_class, currency_code, opening_at)
+VALUES ('93000000-0000-0000-0000-000000000001', '92000000-0000-0000-0000-000000000001',
+        'Bot test cash', 'cash', 'asset', 'BDT', TIMESTAMPTZ '2020-01-01 00:00:00+00');
+INSERT INTO public.financial_accounts
+  (id, workspace_id, name, account_type, account_class, currency_code, opening_at, is_active)
+VALUES ('93000000-0000-0000-0000-000000000002', '92000000-0000-0000-0000-000000000001',
+        'Bot test bank', 'bank', 'asset', 'BDT', TIMESTAMPTZ '2020-01-01 00:00:00+00', false);
 
 INSERT INTO public.telegram_pairing_tokens (user_id, token_hash, expires_at)
 VALUES ('91000000-0000-0000-0000-000000000001', repeat('a', 64), now() + interval '10 minutes'),
@@ -52,7 +57,21 @@ DECLARE
   v_transaction_count integer;
   v_entry_count integer;
   v_other_summary jsonb;
+  v_activity jsonb;
+  v_activity_page jsonb;
+  v_next_page jsonb;
+  v_month_activity jsonb;
+  v_empty_activity jsonb;
+  v_debt_result jsonb;
+  v_debt_settlement jsonb;
+  v_credit_result jsonb;
+  v_credit_settlement jsonb;
+  v_debt_id uuid;
+  v_credit_id uuid;
+  v_transfer_id uuid;
 BEGIN
+  PERFORM set_config('request.jwt.claim.sub', v_user_id::text, true);
+
   IF NOT public.consume_bot_request_nonce(v_nonce, now()) THEN
     RAISE EXCEPTION 'A fresh bot nonce was rejected';
   END IF;
@@ -256,6 +275,124 @@ BEGIN
      OR (v_summary->'currencies'->0->>'income_minor')::numeric <> 500000
      OR (v_summary->'currencies'->0->>'income_count')::bigint <> 1 THEN
     RAISE EXCEPTION 'Today summary did not include both Telegram transactions';
+  END IF;
+
+  v_debt_result := public.bot_create_debt_credit(
+    v_telegram_user_id, 'debt', 'Debt test person', 400, 'Borrowed test funds',
+    v_transaction_date, NULL, '95000000-0000-4000-8000-000000000001'
+  );
+  v_debt_id := (v_debt_result->>'id')::uuid;
+  v_debt_settlement := public.bot_settle_debt_credit(
+    v_telegram_user_id, v_debt_id, 100, 10, 5, v_transaction_date,
+    '95000000-0000-4000-8000-000000000002'
+  );
+  v_credit_result := public.bot_create_debt_credit(
+    v_telegram_user_id, 'credit', 'Credit test person', 200, 'Lent test funds',
+    v_transaction_date, NULL, '95000000-0000-4000-8000-000000000003'
+  );
+  v_credit_id := (v_credit_result->>'id')::uuid;
+  v_credit_settlement := public.bot_settle_debt_credit(
+    v_telegram_user_id, v_credit_id, 50, 3, 1, v_transaction_date,
+    '95000000-0000-4000-8000-000000000004'
+  );
+
+  v_activity := public.bot_get_financial_activity(
+    v_telegram_user_id, 'today', NULL, 0, 250, NULL
+  );
+  IF v_activity->>'timezone' <> 'Asia/Dhaka'
+     OR (v_activity->>'total_records')::integer <> 10
+     OR v_activity->>'has_more' <> 'false'
+     OR (v_activity->'currencies'->0->>'income_minor')::numeric <> 500400
+     OR (v_activity->'currencies'->0->>'expense_minor')::numeric <> 26500
+     OR (v_activity->'currencies'->0->>'debt_received_minor')::numeric <> 40000
+     OR (v_activity->'currencies'->0->>'credit_given_minor')::numeric <> 20000
+     OR (v_activity->'currencies'->0->>'debt_repaid_minor')::numeric <> 10000
+     OR (v_activity->'currencies'->0->>'credit_collected_minor')::numeric <> 5000
+     OR (v_activity->'currencies'->0->>'net_cash_flow_minor')::numeric <> 473900
+     OR (v_activity->'currencies'->0->>'closing_balance_minor')::numeric <> 473900
+     OR NOT v_activity->'records' @> '[{"type":"debt_received"},{"type":"debt_repaid"},{"type":"credit_given"},{"type":"credit_collected"}]'::jsonb
+     OR EXISTS (
+       SELECT 1
+       FROM jsonb_array_elements(v_activity->'records') AS item
+       WHERE item->>'type' = 'transfer'
+     ) THEN
+    RAISE EXCEPTION 'Detailed activity did not reconcile with debt, credit, ledger, and cash-flow totals';
+  END IF;
+
+  v_activity_page := public.bot_get_financial_activity(
+    v_telegram_user_id, 'today', NULL, 0, 1, NULL
+  );
+  v_next_page := public.bot_get_financial_activity(
+    v_telegram_user_id,
+    'today',
+    NULL,
+    1,
+    1,
+    (v_activity_page->>'snapshot_at')::timestamptz
+  );
+  IF v_activity_page->>'has_more' <> 'true'
+     OR (v_activity_page->>'total_records')::integer <> 10
+     OR jsonb_array_length(v_activity_page->'records') <> 1
+     OR jsonb_array_length(v_next_page->'records') <> 1
+     OR v_activity_page->'records'->0->>'record_id'
+       = v_next_page->'records'->0->>'record_id' THEN
+    RAISE EXCEPTION 'Stable financial activity pagination repeated or omitted its first row';
+  END IF;
+
+  v_month_activity := public.bot_get_financial_activity(
+    v_telegram_user_id,
+    'month',
+    date_trunc('month', v_transaction_date)::date,
+    0,
+    250,
+    NULL
+  );
+  IF (v_month_activity->>'total_records')::integer <> 10
+     OR v_month_activity->>'from_date' <> date_trunc('month', v_transaction_date)::date::text
+     OR v_month_activity->>'through_date' <>
+       (date_trunc('month', v_transaction_date) + interval '1 month' - interval '1 day')::date::text THEN
+    RAISE EXCEPTION 'Monthly activity did not use the requested local calendar month';
+  END IF;
+
+  v_empty_activity := public.bot_get_financial_activity(
+    v_telegram_user_id, 'month', DATE '2000-01-01', 0, 250, NULL
+  );
+  IF (v_empty_activity->>'total_records')::integer <> 0
+     OR jsonb_array_length(v_empty_activity->'records') <> 0
+     OR (v_empty_activity->'currencies'->0->>'income_minor')::numeric <> 0 THEN
+    RAISE EXCEPTION 'An empty historical month was not reported as zero activity';
+  END IF;
+
+  v_empty_activity := public.bot_get_financial_activity(
+    v_telegram_user_id + 1, 'today', NULL, 0, 250, NULL
+  );
+  IF (v_empty_activity->>'total_records')::integer <> 0
+     OR jsonb_array_length(v_empty_activity->'records') <> 0 THEN
+    RAISE EXCEPTION 'Financial activity exposed records from another workspace';
+  END IF;
+
+  UPDATE public.financial_accounts SET is_active = true
+  WHERE id = '93000000-0000-0000-0000-000000000002';
+  v_transfer_id := public.post_transfer(
+    v_workspace_id,
+    v_account_id,
+    '93000000-0000-0000-0000-000000000002',
+    10000,
+    now(),
+    'Own account transfer',
+    'web:activity-report-transfer'
+  );
+  v_activity := public.bot_get_financial_activity(
+    v_telegram_user_id, 'today', NULL, 0, 250, NULL
+  );
+  IF (v_activity->'currencies'->0->>'income_minor')::numeric <> 500400
+     OR (v_activity->'currencies'->0->>'expense_minor')::numeric <> 26500
+     OR (v_activity->'currencies'->0->>'net_cash_flow_minor')::numeric <> 473900
+     OR (v_activity->'currencies'->0->>'transfer_count')::integer <> 1
+     OR NOT v_activity->'records' @> jsonb_build_array(
+       jsonb_build_object('record_id', v_transfer_id::text, 'type', 'transfer')
+     ) THEN
+    RAISE EXCEPTION 'An own-account transfer changed income/expense cash-flow totals or was hidden';
   END IF;
 END;
 $$;

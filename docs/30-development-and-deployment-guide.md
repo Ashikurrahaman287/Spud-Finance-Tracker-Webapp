@@ -244,7 +244,7 @@ Do not assume that a clean local reset proves a hosted database is empty or comp
 
 ### Important capability and security limitation
 
-After applying the bot operations, transaction category/date, and debt/credit migrations and configuring server-only Vercel secrets, the bot can link an existing signed-in web account, record income/expenses, manage debt/credit balances, and show today's/7-day/30-day summaries. Debt and credit principal are transfers; interest and fees are separate income/expense transactions. Bot transfers between user accounts and account creation are not supported.
+After applying the bot operations, transaction category/date, debt/credit, and `20261214000100_telegram_financial_activity_reports.sql` migrations and configuring server-only Vercel secrets, the bot can recognize the same Supabase identity after same-email OTP, record income/expenses, manage debt/credit balances, and show complete `/today`, `/l7`, and `/l30` activity. `/month` exports a monthly PDF or `.xlsx` report. Debt and credit principal are transfers; interest and fees are separate income/expense transactions. Bot transfers between user accounts and account creation are not supported. The new activity migration and Vercel route must be deployed before these report commands are used.
 
 Therefore:
 
