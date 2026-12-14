@@ -20,7 +20,7 @@ from finance_tracker_bot.routers.auth import (
     resend,
     start,
 )
-from finance_tracker_bot.services.api_client import BackendApiClient
+from finance_tracker_bot.services.api_client import BackendApiClient, BackendApiError
 from finance_tracker_bot.services.supabase_auth import (
     SupabaseAuthClient,
     SupabaseAuthError,
@@ -172,6 +172,32 @@ def test_backend_api_status_and_pairing_token_requests() -> None:
     asyncio.run(run_test())
 
 
+def test_pairing_token_api_error_preserves_status_without_provider_details() -> None:
+    async def run_test() -> None:
+        client = httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _request: httpx.Response(
+                    503,
+                    json={"error": {"message": "internal database details"}},
+                )
+            )
+        )
+        api = BackendApiClient(
+            "https://app.example",
+            "a" * 32,
+            10,
+            client=client,
+        )
+
+        with pytest.raises(BackendApiError) as caught:
+            await api.issue_pairing_token("access-token")
+
+        assert caught.value.status_code == 503
+        assert "internal database details" not in str(caught.value)
+
+    asyncio.run(run_test())
+
+
 def test_start_requests_email_for_unlinked_user_and_restores_linked_user() -> None:
     async def run_test() -> None:
         state = await _state(None)
@@ -231,6 +257,72 @@ def test_email_request_moves_to_otp_and_verification_links_same_user() -> None:
             "Spud",
             "User",
         )
+
+    asyncio.run(run_test())
+
+
+def test_pairing_failure_clears_consumed_otp_state() -> None:
+    async def run_test() -> None:
+        state = await _state(
+            AuthFlow.otp,
+            {"email": "user@example.com", "attempts": 0},
+        )
+        auth = SimpleNamespace(
+            verify_otp=AsyncMock(
+                return_value=SupabaseIdentity(
+                    user_id="user-id",
+                    access_token="access-token",
+                )
+            ),
+            ensure_profile=AsyncMock(),
+        )
+        api = SimpleNamespace(
+            issue_pairing_token=AsyncMock(
+                side_effect=BackendApiError("Telegram account linking is unavailable.", status_code=503)
+            ),
+            pair=AsyncMock(),
+        )
+        message = _message("12345678")
+
+        await receive_otp(message, state, auth, api)
+
+        assert await state.get_state() is None
+        assert "Use /login to request a fresh code." in message.answer.await_args.args[0]
+        api.pair.assert_not_awaited()
+
+    asyncio.run(run_test())
+
+
+def test_account_link_conflict_is_explained_without_leaving_otp_state() -> None:
+    async def run_test() -> None:
+        state = await _state(
+            AuthFlow.otp,
+            {"email": "user@example.com", "attempts": 0},
+        )
+        auth = SimpleNamespace(
+            verify_otp=AsyncMock(
+                return_value=SupabaseIdentity(
+                    user_id="user-id",
+                    access_token="access-token",
+                )
+            ),
+            ensure_profile=AsyncMock(),
+        )
+        api = SimpleNamespace(
+            issue_pairing_token=AsyncMock(return_value={"token": "a" * 64}),
+            pair=AsyncMock(
+                side_effect=BackendApiError(
+                    "This Telegram account is already linked to another account.",
+                    status_code=409,
+                )
+            ),
+        )
+        message = _message("12345678")
+
+        await receive_otp(message, state, auth, api)
+
+        assert await state.get_state() is None
+        assert "already linked to another account" in message.answer.await_args.args[0]
 
     asyncio.run(run_test())
 

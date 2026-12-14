@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 
@@ -12,6 +13,7 @@ from ..services.supabase_auth import SupabaseAuthClient, SupabaseAuthError
 from .health import _require_private
 
 router = Router(name="authentication")
+logger = logging.getLogger(__name__)
 
 
 class AuthFlow(StatesGroup):
@@ -159,12 +161,44 @@ async def receive_otp(
 
     try:
         await auth.ensure_profile(identity.access_token)
-        pairing = await api.issue_pairing_token(identity.access_token)
-        token = pairing.get("token")
-        if not isinstance(token, str):
-            raise BackendApiError("Telegram account linking is unavailable.")
+    except SupabaseAuthError as error:
+        logger.warning(
+            "Telegram profile setup failed after OTP verification (%s)",
+            error.kind,
+        )
+        await state.clear()
+        await message.answer(
+            "Your email was verified, but account linking did not finish. "
+            "Use /login to request a fresh code."
+        )
+        return
 
-        telegram_user = message.from_user
+    try:
+        pairing = await api.issue_pairing_token(identity.access_token)
+    except BackendApiError as error:
+        logger.warning(
+            "Telegram pairing-token request failed (HTTP %s)",
+            error.status_code or "unavailable",
+        )
+        await state.clear()
+        await message.answer(
+            "Your email was verified, but account linking did not finish. "
+            "Use /login to request a fresh code."
+        )
+        return
+
+    token = pairing.get("token")
+    if not isinstance(token, str):
+        logger.warning("Telegram pairing-token response was invalid")
+        await state.clear()
+        await message.answer(
+            "Your email was verified, but account linking did not finish. "
+            "Use /login to request a fresh code."
+        )
+        return
+
+    telegram_user = message.from_user
+    try:
         result = await api.pair(
             token,
             telegram_user.id,
@@ -172,8 +206,21 @@ async def receive_otp(
             telegram_user.first_name,
             telegram_user.last_name,
         )
-    except (SupabaseAuthError, BackendApiError):
-        await message.answer("Authentication succeeded, but account linking is unavailable. Please try again.")
+    except BackendApiError as error:
+        logger.warning(
+            "Telegram account pairing failed (HTTP %s)",
+            error.status_code or "unavailable",
+        )
+        await state.clear()
+        if error.status_code == 409:
+            await message.answer(
+                f"{error} Use /login to retry, or contact support if the account is already linked."
+            )
+        else:
+            await message.answer(
+                "Your email was verified, but account linking did not finish. "
+                "Use /login to request a fresh code."
+            )
         return
 
     if result.get("user_id") != identity.user_id:

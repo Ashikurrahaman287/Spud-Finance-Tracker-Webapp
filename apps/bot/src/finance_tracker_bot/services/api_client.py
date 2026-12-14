@@ -10,7 +10,9 @@ import httpx
 
 
 class BackendApiError(Exception):
-    pass
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class BackendApiClient:
@@ -81,10 +83,16 @@ class BackendApiClient:
             raise BackendApiError("Finance Tracker backend returned an invalid response.") from error
 
         if response.is_error or not isinstance(result, dict) or result.get("success") is not True:
-            raise BackendApiError("Telegram account linking is unavailable.")
+            raise BackendApiError(
+                "Telegram account linking is unavailable.",
+                status_code=response.status_code,
+            )
         data = result.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("token"), str):
-            raise BackendApiError("Finance Tracker backend returned an invalid response.")
+            raise BackendApiError(
+                "Finance Tracker backend returned an invalid response.",
+                status_code=response.status_code,
+            )
         return data
 
     async def record_transaction(
@@ -173,7 +181,8 @@ class BackendApiClient:
             error_body = result.get("error") if isinstance(result, dict) else None
             message = error_body.get("message") if isinstance(error_body, dict) else None
             raise BackendApiError(
-                message if isinstance(message, str) else "Finance Tracker request could not be completed."
+                message if isinstance(message, str) else "Finance Tracker request could not be completed.",
+                status_code=response.status_code,
             )
         data = result.get("data")
         if not isinstance(data, dict):
